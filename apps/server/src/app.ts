@@ -44,6 +44,8 @@ export function createApp(): Express {
           'worker-src': ["'self'"],
           'manifest-src': ["'self'"],
           'connect-src': ["'self'"],
+          // Word pronunciations from the dictionary (some of its audio URLs point to gstatic).
+          'media-src': ["'self'", 'https://api.dictionaryapi.dev', 'https://ssl.gstatic.com'],
           // Only meaningful behind HTTPS; it would break plain-http local testing.
           'upgrade-insecure-requests': env.NODE_ENV === 'production' ? [] : null,
         },

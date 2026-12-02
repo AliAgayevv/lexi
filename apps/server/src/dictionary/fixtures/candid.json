@@ -1,0 +1,37 @@
+[
+  {
+    "word": "candid",
+    "phonetic": "/ˈkæn.dɪd/",
+    "phonetics": [
+      {
+        "text": "/ˈkæn.dɪd/",
+        "audio": "//ssl.gstatic.com/dictionary/static/sounds/20200429/candid--_gb_1.mp3"
+      },
+      {
+        "text": "/ˈkændɪd/",
+        "audio": "https://api.dictionaryapi.dev/media/pronunciations/en/candid-us.mp3"
+      },
+      { "text": "/ˈkændɪd/", "audio": "" }
+    ],
+    "meanings": [
+      {
+        "partOfSpeech": "adjective",
+        "definitions": [
+          {
+            "definition": "Straightforward, open and sincere; honest.",
+            "example": "a candid account of her years in politics",
+            "synonyms": []
+          },
+          { "definition": "Not posed or rehearsed.", "example": "a candid photo" },
+          { "definition": "  " }
+        ]
+      },
+      {
+        "partOfSpeech": "noun",
+        "definitions": [{ "definition": "A photograph taken without the subject posing." }]
+      }
+    ],
+    "license": { "name": "CC BY-SA 3.0" },
+    "sourceUrls": ["https://en.wiktionary.org/wiki/candid"]
+  }
+]

@@ -1,0 +1,13 @@
+[
+  {
+    "word": "lather",
+    "phonetics": [{ "text": "/ˈlɑːðə/" }, {}],
+    "meanings": [
+      {
+        "partOfSpeech": "noun",
+        "definitions": [{ "definition": "Foam made by mixing soap and water." }]
+      },
+      { "partOfSpeech": "verb", "definitions": [{ "definition": "To cover with lather." }] }
+    ]
+  }
+]
