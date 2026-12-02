@@ -23,6 +23,21 @@ export const PREVIEWS: RatingPreviews = {
   EASY: inDays(16),
 };
 
+const TRANSLATIONS: Record<string, string> = {
+  meticulous: 'titiz, özenli',
+  mitigate: 'hafifletmek, azaltmak',
+  candid: 'samimi, açık sözlü',
+  reluctant: 'isteksiz, gönülsüz',
+  ubiquitous: 'her yerde olan',
+};
+const PHONETICS: Record<string, string> = {
+  meticulous: '/məˈtɪkjələs/',
+  mitigate: '/ˈmɪtɪɡeɪt/',
+  candid: '/ˈkændɪd/',
+  reluctant: '/rɪˈlʌktənt/',
+  ubiquitous: '/juːˈbɪkwɪtəs/',
+};
+
 const card = (
   id: string,
   term: string,
@@ -30,7 +45,17 @@ const card = (
   examples: string[],
   partOfSpeech: string | null = null,
   notes: string | null = null,
-): WordCard => ({ id, term, definition, examples, partOfSpeech, notes });
+): WordCard => ({
+  id,
+  term,
+  definition,
+  examples,
+  partOfSpeech,
+  notes,
+  translation: TRANSLATIONS[term] ?? null,
+  phonetic: PHONETICS[term] ?? null,
+  audioUrl: null,
+});
 
 export const WORDS = {
   meticulous: card(
@@ -277,9 +302,13 @@ export const settings: SettingsResponse = {
     dailyAiCallLimit: 40,
     quietHoursStart: '22:00',
     quietHoursEnd: '08:00',
+    dailySuggestLimit: 100,
+    nativeLanguage: 'tr',
+    suggestTranslation: true,
   },
   vapidPublicKey: 'BMockVapidPublicKeyForScreenshotsOnly',
   aiConfigured: true,
+  dictionaryProvider: 'freedictionary',
 };
 
 const dto = (
@@ -290,6 +319,7 @@ const dto = (
 ): WordDto => ({
   ...w,
   confusableGroup: null,
+  definitionSource: 'MANUAL',
   status,
   state: status === 'QUEUED' ? 'NEW' : 'REVIEW',
   due: inDays(dueInDays),
@@ -322,6 +352,15 @@ export const usage: UsageResponse = {
   inputTokens: 28_400,
   outputTokens: 6_200,
   estimatedCostUsd: 0.012,
-  today: { calls: 3, limit: 40 },
+  byPurpose: {
+    SENTENCE_FEEDBACK: {
+      calls: 30,
+      inputTokens: 22_000,
+      outputTokens: 4_800,
+      estimatedCostUsd: 0.0046,
+    },
+    WORD_SUGGEST: { calls: 8, inputTokens: 6_400, outputTokens: 1_400, estimatedCostUsd: 0.0013 },
+  },
+  today: { calls: 3, limit: 40, suggestTerms: 12, suggestLimit: 100 },
   model: 'claude-haiku-5-5',
 };

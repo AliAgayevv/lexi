@@ -13,6 +13,9 @@ function toSettings(row: SettingsRow): Settings {
     dailyAiCallLimit: row.dailyAiCallLimit,
     quietHoursStart: row.quietHoursStart,
     quietHoursEnd: row.quietHoursEnd,
+    dailySuggestLimit: row.dailySuggestLimit,
+    nativeLanguage: row.nativeLanguage,
+    suggestTranslation: row.suggestTranslation,
   };
 }
 

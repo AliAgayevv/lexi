@@ -58,6 +58,18 @@ enum SentenceMode {
   PARAGRAPH
 }
 
+/// Where a word's definition came from (set by the client when it saves a suggestion).
+enum DefinitionSource {
+  DICTIONARY_AI
+  AI
+  MANUAL
+}
+
+enum AiPurpose {
+  SENTENCE_FEEDBACK
+  WORD_SUGGEST
+}
+
 enum SessionStep {
   REVIEWS
   SENTENCES
@@ -66,23 +78,29 @@ enum SessionStep {
 }
 
 model Word {
-  id              String     @id @default(cuid())
-  term            String
+  id               String           @id @default(cuid())
+  term             String
   /// lowercase + trimmed term, for duplicate warnings
-  termNormalized  String
-  definition      String
-  examples        String[]
-  partOfSpeech    String?
-  notes           String?
+  termNormalized   String
+  definition       String
+  examples         String[]
+  partOfSpeech     String?
+  notes            String?
   /// normalized confusable-group tag, e.g. "reluctant/hesitant"
-  confusableGroup String?
-  status          WordStatus @default(QUEUED)
+  confusableGroup  String?
+  /// optional short meaning in the user's native language (Settings.nativeLanguage)
+  translation      String?
+  /// IPA, e.g. "/ˈkændɪd/"
+  phonetic         String?
+  audioUrl         String?
+  definitionSource DefinitionSource @default(MANUAL)
+  status           WordStatus       @default(QUEUED)
   /// FIFO key of the new-word queue; "move back to queue" resets it
-  queuedAt        DateTime   @default(now())
-  introducedAt    DateTime?
-  learnedAt       DateTime?
-  createdAt       DateTime   @default(now())
-  updatedAt       DateTime   @updatedAt
+  queuedAt         DateTime         @default(now())
+  introducedAt     DateTime?
+  learnedAt        DateTime?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
 
   // FSRS card (one per word, FSRS-6 via ts-fsrs DefaultScheduler)
   due            DateTime  @default(now())
@@ -145,10 +163,6 @@ model SentenceAttempt {
   correctedText String?
   explanation   String?
   model         String?
-  /// totals across all API calls of this attempt (retry included)
-  inputTokens   Int          @default(0)
-  outputTokens  Int          @default(0)
-  aiCalls       Int          @default(0)
   errorCode     String?
   day           DateTime     @db.Date
   createdAt     DateTime     @default(now())
@@ -213,12 +227,46 @@ model QuizPush {
 }
 
 model Settings {
-  id               Int      @id @default(1)
-  newWordsPerDay   Int      @default(6)
-  quizTimes        String[] @default(["11:00", "15:00", "19:00"])
-  timezone         String   @default("Asia/Baku")
-  dailyAiCallLimit Int      @default(60)
-  quietHoursStart  String?  @default("22:00")
-  quietHoursEnd    String?  @default("08:00")
-  updatedAt        DateTime @updatedAt
+  id                 Int      @id @default(1)
+  newWordsPerDay     Int      @default(6)
+  quizTimes          String[] @default(["11:00", "15:00", "19:00"])
+  timezone           String   @default("Asia/Baku")
+  dailyAiCallLimit   Int      @default(60)
+  /// word-suggest limit, counted in terms (not calls)
+  dailySuggestLimit  Int      @default(100)
+  /// language code of the optional translation field
+  nativeLanguage     String   @default("tr")
+  suggestTranslation Boolean  @default(true)
+  quietHoursStart    String?  @default("22:00")
+  quietHoursEnd      String?  @default("08:00")
+  updatedAt          DateTime @updatedAt
+}
+
+/// One row per AI API call, retries included. Daily limits and the usage card read this.
+model AiCall {
+  id           String    @id @default(cuid())
+  purpose      AiPurpose
+  model        String
+  inputTokens  Int       @default(0)
+  outputTokens Int       @default(0)
+  /// terms requested (WORD_SUGGEST); 0 for sentence feedback
+  termCount    Int       @default(0)
+  success      Boolean
+  errorCode    String?
+  /// local day (Settings.timezone) the call belongs to
+  day          DateTime  @db.Date
+  createdAt    DateTime  @default(now())
+
+  @@index([purpose, day])
+  @@index([createdAt])
+}
+
+/// Normalized dictionary lookups (Free Dictionary API), cached for 30 days (not found: 7).
+model DictionaryEntry {
+  id        String   @id @default(cuid())
+  /// lowercased, trimmed
+  term      String   @unique
+  payload   Json?
+  notFound  Boolean  @default(false)
+  fetchedAt DateTime @default(now())
 }

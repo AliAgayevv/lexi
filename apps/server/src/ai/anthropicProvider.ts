@@ -1,15 +1,18 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
 import { SentenceFeedbackSchema } from '@lexi/shared';
+import type { z } from 'zod';
 import type {
+  AiCallRecord,
   AiProvider,
+  AiUsage,
   FeedbackOptions,
   SentenceFeedbackInput,
   SentenceFeedbackResult,
 } from './AiProvider.js';
 import { SENTENCE_FEEDBACK_SYSTEM_PROMPT, buildSentenceFeedbackPrompt } from './prompts.js';
 
-const MAX_TOKENS = 1000;
+const SENTENCE_MAX_TOKENS = 1000;
 /** Don't start a retry with less time than this left in the overall budget. */
 const MIN_RETRY_BUDGET_MS = 3000;
 
@@ -31,11 +34,24 @@ function classifyError(error: unknown): AttemptFailure {
   return { code: 'INVALID_OUTPUT', retryable: true };
 }
 
+interface StructuredRequest<T> {
+  system: string;
+  prompt: string;
+  maxTokens: number;
+  /** Sent as the structured-output format; also re-validates the parsed output. */
+  schema: z.ZodType<T>;
+  maxAttempts: number;
+  /** Semantic check on the parsed output; a failure counts as invalid output (retried). */
+  accept: (value: T) => boolean;
+}
+
+type StructuredResult<T> = ({ ok: true; value: T } | { ok: false; errorCode: string }) & AiUsage;
+
 /**
- * Sentence feedback via the Claude Messages API with structured outputs.
- * Thinking is disabled and effort is low: this is a short judgement, so the whole
- * `max_tokens` budget goes to the JSON answer. One retry on invalid output or a transient
- * error, within an overall time budget.
+ * Claude via the Messages API with structured outputs. Thinking is disabled and effort is
+ * low: these are short, well-specified answers, so the whole `max_tokens` budget goes to
+ * the JSON. One retry on invalid output or a transient error, within an overall time
+ * budget. Every API call is reported in `callLog` so it can be stored and counted.
  */
 export class AnthropicProvider implements AiProvider {
   readonly name = 'anthropic';
@@ -55,50 +71,78 @@ export class AnthropicProvider implements AiProvider {
     input: SentenceFeedbackInput,
     options: FeedbackOptions,
   ): Promise<SentenceFeedbackResult> {
+    const result = await this.structured({
+      system: SENTENCE_FEEDBACK_SYSTEM_PROMPT,
+      prompt: buildSentenceFeedbackPrompt(input),
+      maxTokens: SENTENCE_MAX_TOKENS,
+      schema: SentenceFeedbackSchema,
+      maxAttempts: options.maxAttempts,
+      accept: options.isAcceptable,
+    });
+    if (!result.ok) return result;
+    const { value, ...usage } = result;
+    return { ...usage, feedback: value };
+  }
+
+  private async structured<T>(req: StructuredRequest<T>): Promise<StructuredResult<T>> {
     const deadline = Date.now() + this.timeoutMs;
-    const usage = { model: this.model, calls: 0, inputTokens: 0, outputTokens: 0 };
+    const callLog: AiCallRecord[] = [];
+    const usage = (): AiUsage => ({
+      model: this.model,
+      calls: callLog.length,
+      inputTokens: callLog.reduce((n, c) => n + c.inputTokens, 0),
+      outputTokens: callLog.reduce((n, c) => n + c.outputTokens, 0),
+      callLog,
+    });
     let lastError = 'UNKNOWN';
 
-    for (let attempt = 1; attempt <= options.maxAttempts; attempt++) {
+    for (let attempt = 1; attempt <= req.maxAttempts; attempt++) {
       const remaining = deadline - Date.now();
       if (attempt > 1 && remaining < MIN_RETRY_BUDGET_MS) break;
-      usage.calls += 1;
+      const call: AiCallRecord = {
+        inputTokens: 0,
+        outputTokens: 0,
+        success: false,
+        errorCode: null,
+      };
+      callLog.push(call);
 
       try {
         const response = await this.client.messages.parse(
           {
             model: this.model,
-            max_tokens: MAX_TOKENS,
-            system: SENTENCE_FEEDBACK_SYSTEM_PROMPT,
-            messages: [{ role: 'user', content: buildSentenceFeedbackPrompt(input) }],
+            max_tokens: req.maxTokens,
+            system: req.system,
+            messages: [{ role: 'user', content: req.prompt }],
             thinking: { type: 'disabled' },
-            output_config: { effort: 'low', format: zodOutputFormat(SentenceFeedbackSchema) },
+            output_config: { effort: 'low', format: zodOutputFormat(req.schema) },
           },
           { timeout: remaining },
         );
-        usage.inputTokens += response.usage.input_tokens;
-        usage.outputTokens += response.usage.output_tokens;
+        call.inputTokens = response.usage.input_tokens;
+        call.outputTokens = response.usage.output_tokens;
 
         if (response.stop_reason === 'max_tokens') {
-          lastError = 'MAX_TOKENS';
+          lastError = call.errorCode = 'MAX_TOKENS';
           continue;
         }
         if (response.stop_reason === 'refusal') {
-          lastError = 'REFUSAL';
+          lastError = call.errorCode = 'REFUSAL';
           break;
         }
-        const parsed = SentenceFeedbackSchema.safeParse(response.parsed_output);
-        if (!parsed.success || !options.isAcceptable(parsed.data)) {
-          lastError = 'INVALID_OUTPUT';
+        const parsed = req.schema.safeParse(response.parsed_output);
+        if (!parsed.success || !req.accept(parsed.data)) {
+          lastError = call.errorCode = 'INVALID_OUTPUT';
           continue;
         }
-        return { ok: true, feedback: parsed.data, ...usage };
+        call.success = true;
+        return { ok: true, value: parsed.data, ...usage() };
       } catch (error) {
         const failure = classifyError(error);
-        lastError = failure.code;
+        lastError = call.errorCode = failure.code;
         if (!failure.retryable) break;
       }
     }
-    return { ok: false, errorCode: lastError, ...usage };
+    return { ok: false, errorCode: lastError, ...usage() };
   }
 }

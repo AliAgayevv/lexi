@@ -23,6 +23,12 @@ export type Verdict = (typeof VERDICTS)[number];
 export const SENTENCE_MODES = ['PER_WORD', 'PARAGRAPH'] as const;
 export type SentenceMode = (typeof SENTENCE_MODES)[number];
 
+export const DEFINITION_SOURCES = ['DICTIONARY_AI', 'AI', 'MANUAL'] as const;
+export type DefinitionSource = (typeof DEFINITION_SOURCES)[number];
+
+export const AI_PURPOSES = ['SENTENCE_FEEDBACK', 'WORD_SUGGEST'] as const;
+export type AiPurpose = (typeof AI_PURPOSES)[number];
+
 export const SESSION_STEPS = ['REVIEWS', 'SENTENCES', 'NEW_WORDS', 'DONE'] as const;
 export type SessionStep = (typeof SESSION_STEPS)[number];
 

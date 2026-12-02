@@ -12,6 +12,7 @@ const respond = (settings: SettingsResponse['settings']): SettingsResponse => ({
   settings,
   vapidPublicKey: pushConfigured ? (env.VAPID_PUBLIC_KEY ?? null) : null,
   aiConfigured: aiProvider !== null,
+  dictionaryProvider: env.DICTIONARY_PROVIDER === 'none' ? null : env.DICTIONARY_PROVIDER,
 });
 
 settingsRouter.get('/', async (_req, res) => {

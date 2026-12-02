@@ -34,7 +34,15 @@ const EnvSchema = z.object({
   AI_MODEL: z.preprocess(emptyToUndefined, z.string().default('claude-haiku-5-5')),
   AI_INPUT_PRICE_PER_MTOK: z.preprocess(emptyToUndefined, z.coerce.number().min(0).default(0.1)),
   AI_OUTPUT_PRICE_PER_MTOK: z.preprocess(emptyToUndefined, z.coerce.number().min(0).default(0.5)),
+  /** Turns all AI features off even with a key set. */
+  AI_ENABLED: booleanString,
   AI_TIMEOUT_MS: z.preprocess(emptyToUndefined, z.coerce.number().int().min(1000).default(20_000)),
+
+  /** Dictionary for suggestions and pronunciation ("none" turns it off). */
+  DICTIONARY_PROVIDER: z.preprocess(
+    emptyToUndefined,
+    z.enum(['freedictionary', 'none']).default('freedictionary'),
+  ),
 
   VAPID_PUBLIC_KEY: optionalString,
   VAPID_PRIVATE_KEY: optionalString,

@@ -10,6 +10,10 @@ export const WordCardSchema = z.object({
   examples: z.array(z.string()),
   partOfSpeech: z.string().nullable(),
   notes: z.string().nullable(),
+  /** Native-language meaning; the study screens show it only after the answer. */
+  translation: z.string().nullable(),
+  phonetic: z.string().nullable(),
+  audioUrl: z.string().nullable(),
 });
 export type WordCard = z.infer<typeof WordCardSchema>;
 

@@ -19,11 +19,21 @@ export interface FeedbackOptions {
   isAcceptable: (feedback: SentenceFeedback) => boolean;
 }
 
+/** One API call; each becomes an AiCall row (retries included). */
+export interface AiCallRecord {
+  inputTokens: number;
+  outputTokens: number;
+  success: boolean;
+  errorCode: string | null;
+}
+
 export interface AiUsage {
   model: string;
+  /** Totals over `callLog`. */
   calls: number;
   inputTokens: number;
   outputTokens: number;
+  callLog: AiCallRecord[];
 }
 
 export type SentenceFeedbackResult =

@@ -25,6 +25,10 @@ export function toWordDto(w: Word): WordDto {
     partOfSpeech: w.partOfSpeech,
     notes: w.notes,
     confusableGroup: w.confusableGroup,
+    translation: w.translation,
+    phonetic: w.phonetic,
+    audioUrl: w.audioUrl,
+    definitionSource: w.definitionSource,
     status: w.status,
     state: w.state,
     due: w.due.toISOString(),
@@ -45,6 +49,9 @@ export function toWordCard(w: Word): WordCard {
     examples: w.examples,
     partOfSpeech: w.partOfSpeech,
     notes: w.notes,
+    translation: w.translation,
+    phonetic: w.phonetic,
+    audioUrl: w.audioUrl,
   };
 }
 
@@ -57,6 +64,10 @@ function wordData(input: WordInputParsed) {
     partOfSpeech: input.partOfSpeech,
     notes: input.notes,
     confusableGroup: normalizeGroup(input.confusableGroup),
+    translation: input.translation,
+    phonetic: input.phonetic,
+    audioUrl: input.audioUrl,
+    definitionSource: input.definitionSource ?? 'MANUAL',
   };
 }
 
@@ -183,6 +194,10 @@ export async function updateWord(id: string, patch: Partial<WordInputParsed>): P
   if (patch.notes !== undefined) data.notes = patch.notes;
   if (patch.confusableGroup !== undefined)
     data.confusableGroup = normalizeGroup(patch.confusableGroup);
+  if (patch.translation !== undefined) data.translation = patch.translation;
+  if (patch.phonetic !== undefined) data.phonetic = patch.phonetic;
+  if (patch.audioUrl !== undefined) data.audioUrl = patch.audioUrl;
+  if (patch.definitionSource !== undefined) data.definitionSource = patch.definitionSource;
   return prisma.word.update({ where: { id }, data });
 }
 

@@ -11,21 +11,13 @@ import { AppError, badRequest } from '../lib/errors.js';
 import { prisma } from '../lib/prisma.js';
 import { dayToDb } from '../domain/dates.js';
 import { perWordRatings } from '../domain/sentence.js';
+import { aiCallsOn, recordAiCalls } from './aiCallService.js';
 import { recordReview } from './reviewService.js';
 import { dayContext, getToday } from './sessionService.js';
 import { getSettings } from './settingsService.js';
 
 const UNAVAILABLE_MESSAGE =
   'Feedback unavailable — your sentence was saved. Rate yourself instead.';
-
-/** AI calls made today (retries included), for the daily limit. */
-export async function aiCallsOn(day: string): Promise<number> {
-  const agg = await prisma.sentenceAttempt.aggregate({
-    where: { day: dayToDb(day) },
-    _sum: { aiCalls: true },
-  });
-  return agg._sum.aiCalls ?? 0;
-}
 
 /**
  * POST /api/ai/sentence-feedback: asks the AI to judge the sentence, stores the attempt with
@@ -49,7 +41,7 @@ export async function sentenceFeedback(
 
   const ctx = await dayContext(now);
   const settings = await getSettings();
-  const used = await aiCallsOn(ctx.day);
+  const used = await aiCallsOn('SENTENCE_FEEDBACK', ctx.day);
   const remaining = settings.dailyAiCallLimit - used;
 
   let result: SentenceFeedbackResult | null = null;
@@ -72,6 +64,7 @@ export async function sentenceFeedback(
         isAcceptable: (fb) => perWordRatings(fb, ordered) !== null,
       },
     );
+    await recordAiCalls('SENTENCE_FEEDBACK', ctx.day, result);
     if (!result.ok) reason = 'ERROR';
   }
 
@@ -91,9 +84,6 @@ export async function sentenceFeedback(
       correctedText: feedback?.correctedText ?? null,
       explanation: feedback?.explanation ?? null,
       model: result?.model ?? null,
-      inputTokens: result?.inputTokens ?? 0,
-      outputTokens: result?.outputTokens ?? 0,
-      aiCalls: result?.calls ?? 0,
       errorCode: result && !result.ok ? result.errorCode : reason,
       words: {
         create: ordered.map((w) => {

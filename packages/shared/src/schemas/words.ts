@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { CARD_STATES, WORD_STATUSES } from '../enums.js';
+import { CARD_STATES, DEFINITION_SOURCES, WORD_STATUSES } from '../enums.js';
 import { IsoDateTimeSchema } from './common.js';
 
 const optionalText = (max: number) =>
@@ -9,6 +9,8 @@ const optionalText = (max: number) =>
     .max(max)
     .nullish()
     .transform((v) => (v == null || v === '' ? null : v));
+
+export const TRANSLATION_MAX = 60;
 
 export const WordInputSchema = z.object({
   term: z.string().trim().min(1, 'Term is required').max(100),
@@ -20,6 +22,16 @@ export const WordInputSchema = z.object({
   partOfSpeech: optionalText(40),
   notes: optionalText(2000),
   confusableGroup: optionalText(100),
+  /** Short native-language meaning, e.g. "köpük" or "isteksiz, gönülsüz". */
+  translation: optionalText(TRANSLATION_MAX),
+  phonetic: optionalText(100),
+  audioUrl: z
+    .url({ protocol: /^https$/ })
+    .max(500)
+    .nullish()
+    .transform((v) => v ?? null),
+  /** Omitted on update = unchanged; omitted on create = MANUAL. */
+  definitionSource: z.enum(DEFINITION_SOURCES).optional(),
 });
 export type WordInput = z.input<typeof WordInputSchema>;
 export type WordInputParsed = z.output<typeof WordInputSchema>;
@@ -54,6 +66,10 @@ export const WordDtoSchema = z.object({
   partOfSpeech: z.string().nullable(),
   notes: z.string().nullable(),
   confusableGroup: z.string().nullable(),
+  translation: z.string().nullable(),
+  phonetic: z.string().nullable(),
+  audioUrl: z.string().nullable(),
+  definitionSource: z.enum(DEFINITION_SOURCES),
   status: z.enum(WORD_STATUSES),
   state: z.enum(CARD_STATES),
   due: IsoDateTimeSchema,

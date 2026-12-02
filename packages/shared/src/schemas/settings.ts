@@ -20,6 +20,11 @@ export const SettingsSchema = z.object({
   dailyAiCallLimit: z.number().int().min(0).max(1000),
   quietHoursStart: TimeOfDaySchema.nullable(),
   quietHoursEnd: TimeOfDaySchema.nullable(),
+  /** Word-suggest limit per day, counted in terms. */
+  dailySuggestLimit: z.number().int().min(0).max(1000),
+  /** ISO 639 code of the optional translation field, e.g. "tr". */
+  nativeLanguage: z.string().regex(/^[a-z]{2,3}$/, 'Use a language code like "tr"'),
+  suggestTranslation: z.boolean(),
 });
 export type Settings = z.infer<typeof SettingsSchema>;
 
@@ -31,5 +36,7 @@ export const SettingsResponseSchema = z.object({
   /** VAPID public key for PushManager.subscribe; null if push is not configured. */
   vapidPublicKey: z.string().nullable(),
   aiConfigured: z.boolean(),
+  /** Dictionary used for suggestions and pronunciation; null when turned off. */
+  dictionaryProvider: z.enum(['freedictionary']).nullable(),
 });
 export type SettingsResponse = z.infer<typeof SettingsResponseSchema>;
