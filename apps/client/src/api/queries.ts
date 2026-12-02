@@ -21,6 +21,7 @@ import {
   type UpdateSettingsBody,
   type UpdateWordBody,
   type WordListQuery,
+  WordSuggestResponseSchema,
 } from '@lexi/shared';
 import { api, apiVoid } from './http';
 
@@ -146,6 +147,22 @@ export function checkBulkDuplicates(terms: string[]) {
   return api(BulkDuplicateCheckResponseSchema, '/api/words/check-bulk', {
     method: 'POST',
     body: { terms },
+  });
+}
+
+/** AI suggestions for 1–10 terms (dictionary + AI). Throws 429 SUGGEST_LIMIT with details.remainingToday. */
+export function suggestWords(terms: string[]) {
+  return api(WordSuggestResponseSchema, '/api/ai/word-suggest', {
+    method: 'POST',
+    body: { terms },
+  });
+}
+
+/** Puts an existing word into a similar-word group (after "Add to group"). */
+export function setWordGroup(id: string, confusableGroup: string) {
+  return api(WordResponseSchema, `/api/words/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: { confusableGroup },
   });
 }
 

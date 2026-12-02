@@ -2,6 +2,8 @@ import { TRANSLATION_MAX } from '../schemas/words.js';
 import { normalizeTerm } from './text.js';
 
 export interface BulkWord {
+  /** 1-based line number in the paste. */
+  line: number;
   term: string;
   definition: string;
   examples: string[];
@@ -14,8 +16,18 @@ export interface BulkParseError {
   message: string;
 }
 
+/** A line with a term but without a definition or example: "Fill missing" can complete it. */
+export interface BulkIncomplete {
+  line: number;
+  term: string;
+  definition: string | null;
+  example: string | null;
+  translation: string | null;
+}
+
 export interface BulkParseResult {
   words: BulkWord[];
+  incomplete: BulkIncomplete[];
   errors: BulkParseError[];
 }
 
@@ -23,11 +35,13 @@ export const BULK_FORMAT = 'word | definition | example | turkish';
 
 /**
  * Parses bulk input, one word per line: `word | definition | example | turkish`.
- * The 4th column (native-language meaning) is optional. Blank lines and lines starting
+ * The 4th column (native-language meaning) is optional. Lines without a definition or
+ * example (e.g. just a term) go to `incomplete`, to be filled by suggestions. Blank lines and lines starting
  * with `#` are ignored. Line numbers are 1-based.
  */
 export function parseBulkLines(input: string): BulkParseResult {
   const words: BulkWord[] = [];
+  const incomplete: BulkIncomplete[] = [];
   const errors: BulkParseError[] = [];
 
   input.split(/\r?\n/).forEach((raw, index) => {
@@ -41,19 +55,32 @@ export function parseBulkLines(input: string): BulkParseResult {
       return errors.push({ line: lineNo, message: `Use at most 4 columns: ${BULK_FORMAT}` });
     }
     if (term === '') return errors.push({ line: lineNo, message: 'Missing term' });
-    if (definition === '') return errors.push({ line: lineNo, message: 'Missing definition' });
-    if (example === '') return errors.push({ line: lineNo, message: 'Missing example sentence' });
     if (translation.length > TRANSLATION_MAX) {
       return errors.push({
         line: lineNo,
         message: `Meaning is longer than ${TRANSLATION_MAX} characters`,
       });
     }
-    words.push({ term, definition, examples: [example], translation: translation || null });
+    if (definition === '' || example === '') {
+      return incomplete.push({
+        line: lineNo,
+        term,
+        definition: definition || null,
+        example: example || null,
+        translation: translation || null,
+      });
+    }
+    words.push({
+      line: lineNo,
+      term,
+      definition,
+      examples: [example],
+      translation: translation || null,
+    });
     return undefined;
   });
 
-  return { words, errors };
+  return { words, incomplete, errors };
 }
 
 /**

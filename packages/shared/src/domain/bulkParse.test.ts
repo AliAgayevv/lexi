@@ -11,6 +11,7 @@ describe('parseBulkLines', () => {
     expect(result.errors).toEqual([]);
     expect(result.words).toEqual([
       {
+        line: 1,
         term: 'meticulous',
         definition: 'showing great attention to detail',
         examples: ['She kept meticulous notes.'],
@@ -31,15 +32,24 @@ describe('parseBulkLines', () => {
 
   it('reports errors with 1-based line numbers', () => {
     const result = parseBulkLines(
-      `ok | def | ex\nno-def\n | def | ex\nterm | def\na|b|1|2|3\nx | d | e | ${'k'.repeat(61)}`,
+      `ok | def | ex\n | def | ex\na|b|1|2|3\nx | d | e | ${'k'.repeat(61)}`,
     );
     expect(result.words).toHaveLength(1);
     expect(result.errors).toEqual([
-      { line: 2, message: 'Missing definition' },
-      { line: 3, message: 'Missing term' },
-      { line: 4, message: 'Missing example sentence' },
-      { line: 5, message: 'Use at most 4 columns: word | definition | example | turkish' },
-      { line: 6, message: 'Meaning is longer than 60 characters' },
+      { line: 2, message: 'Missing term' },
+      { line: 3, message: 'Use at most 4 columns: word | definition | example | turkish' },
+      { line: 4, message: 'Meaning is longer than 60 characters' },
+    ]);
+  });
+
+  it('collects lines without a definition or example for "Fill missing"', () => {
+    const result = parseBulkLines('lather\ndeter | to discourage\nwary | | | temkinli');
+    expect(result.words).toEqual([]);
+    expect(result.errors).toEqual([]);
+    expect(result.incomplete).toEqual([
+      { line: 1, term: 'lather', definition: null, example: null, translation: null },
+      { line: 2, term: 'deter', definition: 'to discourage', example: null, translation: null },
+      { line: 3, term: 'wary', definition: null, example: null, translation: 'temkinli' },
     ]);
   });
 

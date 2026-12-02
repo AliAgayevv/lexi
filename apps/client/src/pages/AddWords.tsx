@@ -2,23 +2,32 @@ import { useState } from 'react';
 import {
   BULK_FORMAT,
   ERROR_CODES,
+  SUGGEST_MAX_TERMS,
   findDuplicateTerms,
   normalizeTerm,
   parseBulkLines,
   type BulkCreateResponse,
-  type BulkParseResult,
+  type BulkParseError,
+  type DefinitionSource,
   type DuplicateCheckResponse,
   type WordInput,
+  type WordSuggestResult,
 } from '@lexi/shared';
+import { useQueryClient } from '@tanstack/react-query';
 import { ApiRequestError, errorMessage } from '../api/http';
 import {
   checkBulkDuplicates,
   checkDuplicates,
+  keys,
+  setWordGroup,
+  suggestWords,
   useBulkCreate,
   useCreateWord,
+  useSettings,
   useWords,
 } from '../api/queries';
-import { WordForm } from '../components/WordForm';
+import { SourceTag } from '../components/SourceTag';
+import { WordForm, type GroupLink } from '../components/WordForm';
 import {
   Button,
   Checkbox,
@@ -27,8 +36,10 @@ import {
   PageHeader,
   SegmentedControl,
   TextArea,
+  TextInput,
   cx,
 } from '../components/ui';
+import { useNativeLanguage } from '../hooks/useNativeLanguage';
 import { plural } from '../lib/format';
 
 const MODES = [
@@ -55,25 +66,36 @@ export function AddWords() {
 
 function SingleWord() {
   const create = useCreateWord();
+  const qc = useQueryClient();
   const [formKey, setFormKey] = useState(0);
   const [duplicates, setDuplicates] = useState<DuplicateCheckResponse['duplicates']>([]);
   const [allowDuplicate, setAllowDuplicate] = useState(false);
   const [added, setAdded] = useState<string | null>(null);
 
-  const onTermBlur = (term: string) => {
-    if (term.trim() === '') return setDuplicates([]);
-    checkDuplicates(term.trim())
-      .then((r) => setDuplicates(r.duplicates))
-      .catch(() => setDuplicates([]));
-    return undefined;
+  const lookupDuplicates = async (term: string) => {
+    if (term.trim() === '') {
+      setDuplicates([]);
+      return false;
+    }
+    try {
+      const r = await checkDuplicates(term.trim());
+      setDuplicates(r.duplicates);
+      return r.duplicates.length > 0;
+    } catch {
+      setDuplicates([]);
+      return false;
+    }
   };
 
-  const submit = (input: WordInput) => {
+  const submit = (input: WordInput, groupLinks: GroupLink[]) => {
     setAdded(null);
     create.mutate(
       { ...input, allowDuplicate },
       {
-        onSuccess: (res) => {
+        onSuccess: async (res) => {
+          // "Add to group" on a word that had no group yet puts it in the new group too.
+          await Promise.allSettled(groupLinks.map((l) => setWordGroup(l.id, l.group)));
+          if (groupLinks.length > 0) void qc.invalidateQueries({ queryKey: keys.allWords });
           setAdded(res.word.term);
           setDuplicates([]);
           setAllowDuplicate(false);
@@ -81,7 +103,7 @@ function SingleWord() {
         },
         onError: (err) => {
           if (err instanceof ApiRequestError && err.code === ERROR_CODES.DUPLICATE_TERM) {
-            onTermBlur(input.term);
+            void lookupDuplicates(input.term);
           }
         },
       },
@@ -99,7 +121,8 @@ function SingleWord() {
         submitLabel="Add to queue"
         busy={create.isPending}
         onSubmit={submit}
-        onTermBlur={onTermBlur}
+        onTermBlur={(term) => void lookupDuplicates(term)}
+        suggest={{ isDuplicate: lookupDuplicates }}
       >
         {duplicates.length > 0 && (
           <FeedbackBanner tone="hard">
@@ -122,18 +145,55 @@ function SingleWord() {
   );
 }
 
-interface Preview extends BulkParseResult {
-  /** Terms (as typed) that already exist or repeat within the paste. */
-  duplicates: Set<string>;
-  existing: Set<string>;
+/** One line of a bulk paste in the preview. */
+interface Row {
+  key: string;
+  line: number;
+  term: string;
+  definition: string;
+  example: string;
+  translation: string;
+  phonetic: string | null;
+  audioUrl: string | null;
+  /** Set when "Fill missing" filled this row; the row is then editable. */
+  suggested: { source: WordSuggestResult['source']; definition: string } | null;
+  /** The suggestion found nothing for this term (typo?). */
+  notFound: boolean;
+  duplicate: 'existing' | 'repeated' | null;
 }
 
-/** Paste → "Preview & add" (duplicates flagged before saving) → "Add N words". */
+const isComplete = (r: Row) => r.definition.trim() !== '' && r.example.trim() !== '';
+
+function toInput(r: Row): WordInput {
+  const definitionSource: DefinitionSource =
+    r.suggested && r.definition === r.suggested.definition ? r.suggested.source : 'MANUAL';
+  return {
+    term: r.term,
+    definition: r.definition.trim(),
+    examples: [r.example.trim()],
+    translation: r.translation,
+    ...(r.phonetic ? { phonetic: r.phonetic } : {}),
+    ...(r.audioUrl ? { audioUrl: r.audioUrl } : {}),
+    definitionSource,
+  };
+}
+
+/**
+ * Paste → "Preview & add" (duplicates flagged before saving) → optional "Fill missing"
+ * for lines with just a term (AI, 10 terms per call) → edit → "Add N words".
+ * Nothing is saved until the user confirms.
+ */
 function BulkWords() {
+  const settings = useSettings();
+  const lang = useNativeLanguage();
+  const canFill = settings.data?.aiConfigured === true;
   const [text, setText] = useState('');
-  const [preview, setPreview] = useState<Preview | null>(null);
+  const [rows, setRows] = useState<Row[] | null>(null);
+  const [parseErrors, setParseErrors] = useState<BulkParseError[]>([]);
   const [checking, setChecking] = useState(false);
   const [checkError, setCheckError] = useState<string | null>(null);
+  const [filling, setFilling] = useState(false);
+  const [fillNote, setFillNote] = useState<string | null>(null);
   const [allowDuplicates, setAllowDuplicates] = useState(false);
   const [result, setResult] = useState<BulkCreateResponse | null>(null);
   const bulk = useBulkCreate();
@@ -142,20 +202,50 @@ function BulkWords() {
     const parsed = parseBulkLines(text);
     setResult(null);
     setCheckError(null);
-    if (parsed.words.length === 0) {
-      setPreview({ ...parsed, duplicates: new Set(), existing: new Set() });
+    setFillNote(null);
+    setParseErrors(parsed.errors);
+    const base = [
+      ...parsed.words.map((w) => ({
+        line: w.line,
+        term: w.term,
+        definition: w.definition,
+        example: w.examples[0] ?? '',
+        translation: w.translation ?? '',
+      })),
+      ...parsed.incomplete.map((w) => ({
+        line: w.line,
+        term: w.term,
+        definition: w.definition ?? '',
+        example: w.example ?? '',
+        translation: w.translation ?? '',
+      })),
+    ];
+    base.sort((a, b) => a.line - b.line);
+    if (base.length === 0) {
+      setRows([]);
       return;
     }
     setChecking(true);
     try {
-      const terms = parsed.words.map((w) => w.term);
+      const terms = base.map((r) => r.term);
       const res = await checkBulkDuplicates(terms);
       const existing = new Set(res.duplicates.map((d) => normalizeTerm(d.term)));
-      setPreview({
-        ...parsed,
-        existing,
-        duplicates: new Set(findDuplicateTerms(terms, existing)),
-      });
+      const dupes = new Set(findDuplicateTerms(terms, existing));
+      setRows(
+        base.map((r, i) => ({
+          ...r,
+          key: `${i}:${r.term}`,
+          phonetic: null,
+          audioUrl: null,
+          suggested: null,
+          notFound: false,
+          duplicate: dupes.has(r.term)
+            ? existing.has(normalizeTerm(r.term))
+              ? 'existing'
+              : 'repeated'
+            : null,
+        })),
+      );
       setAllowDuplicates(false);
     } catch (err) {
       setCheckError(errorMessage(err));
@@ -164,17 +254,58 @@ function BulkWords() {
     }
   };
 
-  if (preview && preview.words.length > 0) {
-    const toAdd = allowDuplicates
-      ? preview.words
-      : preview.words.filter((w) => !preview.duplicates.has(w.term));
+  const fillMissing = async () => {
+    if (!rows) return;
+    // Duplicates are checked first: they are never sent to the AI.
+    const targets = rows.filter((r) => !isComplete(r) && !r.duplicate && !r.notFound);
+    setFilling(true);
+    setFillNote(null);
+    const updates = new Map<string, Partial<Row>>();
+    try {
+      for (let i = 0; i < targets.length; i += SUGGEST_MAX_TERMS) {
+        let batch = targets.slice(i, i + SUGGEST_MAX_TERMS);
+        let response;
+        try {
+          response = await suggestWords(batch.map((r) => r.term));
+        } catch (err) {
+          const remaining = limitRemaining(err);
+          if (remaining === null) throw err;
+          if (remaining > 0) {
+            batch = batch.slice(0, remaining);
+            response = await suggestWords(batch.map((r) => r.term));
+          }
+          if (response) collect(batch, response.results, updates);
+          const left = targets.length - i - batch.length;
+          setFillNote(
+            `Today's suggestion limit is reached${left > 0 ? ` — ${plural(left, 'line')} still need a definition and example` : ''}.`,
+          );
+          break;
+        }
+        collect(batch, response.results, updates);
+      }
+    } catch (err) {
+      setFillNote(errorMessage(err));
+    } finally {
+      setRows((current) => current?.map((r) => ({ ...r, ...updates.get(r.key) })) ?? null);
+      setFilling(false);
+    }
+  };
+
+  const editRow = (key: string, patch: Partial<Row>) =>
+    setRows((current) => current?.map((r) => (r.key === key ? { ...r, ...patch } : r)) ?? null);
+
+  if (rows && rows.length > 0) {
+    const complete = rows.filter(isComplete);
+    const toAdd = complete.filter((r) => allowDuplicates || !r.duplicate);
+    const toFill = rows.filter((r) => !isComplete(r) && !r.duplicate && !r.notFound);
+    const duplicates = rows.filter((r) => r.duplicate).length;
     const add = () =>
       bulk.mutate(
-        { words: toAdd, allowDuplicates },
+        { words: toAdd.map(toInput), allowDuplicates },
         {
           onSuccess: (res) => {
             setResult(res);
-            setPreview(null);
+            setRows(null);
             setText('');
           },
         },
@@ -182,40 +313,37 @@ function BulkWords() {
     return (
       <div className="flex flex-col gap-3">
         <p className="m-0 text-sm font-medium text-text-2">
-          {plural(preview.words.length, 'word')} ready
-          {preview.duplicates.size > 0 && ` · ${plural(preview.duplicates.size, 'duplicate')}`}
+          {plural(complete.length, 'word')} ready
+          {toFill.length > 0 && ` · ${toFill.length} to fill`}
+          {duplicates > 0 && ` · ${plural(duplicates, 'duplicate')}`}
         </p>
+        {toFill.length > 0 && canFill && (
+          <Button
+            variant="secondary"
+            size="md"
+            disabled={filling}
+            aria-busy={filling}
+            onClick={() => void fillMissing()}
+          >
+            {filling ? 'Filling…' : `Fill missing (${toFill.length})`}
+          </Button>
+        )}
+        {fillNote && <FeedbackBanner tone="hard">{fillNote}</FeedbackBanner>}
         <ul className="m-0 list-none overflow-hidden rounded-2xl border border-border bg-surface p-0">
-          {preview.words.map((w, i) => {
-            const dup = preview.duplicates.has(w.term);
-            return (
-              <li
-                key={`${w.term}:${i}`}
-                className={cx(
-                  'flex items-center gap-3 px-4 py-2.5',
-                  i > 0 && 'border-t border-border',
-                )}
-              >
-                <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <span className="text-base font-semibold">{w.term}</span>
-                  <span className="truncate text-[13px] text-muted">
-                    {w.definition}
-                    {w.translation && ` · ${w.translation}`}
-                  </span>
-                </div>
-                {dup && (
-                  <span className="shrink-0 rounded-full bg-hard-bg px-2 py-0.5 text-xs font-semibold text-hard">
-                    {preview.existing.has(normalizeTerm(w.term)) ? 'Already added' : 'Repeated'}
-                  </span>
-                )}
-              </li>
-            );
-          })}
+          {rows.map((r, i) => (
+            <PreviewRow
+              key={r.key}
+              row={r}
+              first={i === 0}
+              lang={lang}
+              onEdit={(patch) => editRow(r.key, patch)}
+            />
+          ))}
         </ul>
-        <ParseErrors errors={preview.errors} />
-        {preview.duplicates.size > 0 && (
+        <ParseErrors errors={parseErrors} />
+        {duplicates > 0 && (
           <Checkbox checked={allowDuplicates} onChange={setAllowDuplicates}>
-            Also add the {plural(preview.duplicates.size, 'duplicate')}
+            Also add the {plural(duplicates, 'duplicate')}
           </Checkbox>
         )}
         {bulk.isError && (
@@ -224,13 +352,13 @@ function BulkWords() {
           </FeedbackBanner>
         )}
         <div className="flex gap-2.5">
-          <Button variant="secondary" size="md" className="flex-1" onClick={() => setPreview(null)}>
+          <Button variant="secondary" size="md" className="flex-1" onClick={() => setRows(null)}>
             Edit
           </Button>
           <Button
             size="md"
             className="flex-2"
-            disabled={toAdd.length === 0 || bulk.isPending}
+            disabled={toAdd.length === 0 || bulk.isPending || filling}
             onClick={add}
           >
             {bulk.isPending ? 'Adding…' : `Add ${plural(toAdd.length, 'word')}`}
@@ -256,7 +384,11 @@ function BulkWords() {
             One word per line: <span className="font-mono text-[13px]">{BULK_FORMAT}</span>
           </>
         }
-        hint="Duplicates are flagged before anything is saved."
+        hint={
+          canFill
+            ? 'Duplicates are flagged before anything is saved. Lines with just a word can be filled by AI.'
+            : 'Duplicates are flagged before anything is saved.'
+        }
       >
         {(id) => (
           <TextArea
@@ -266,17 +398,17 @@ function BulkWords() {
             onChange={(e) => {
               setText(e.target.value);
               setResult(null);
-              setPreview(null);
+              setRows(null);
             }}
             spellCheck={false}
             mono
             placeholder={
-              'frugal | careful with money | He lives a frugal life. | tutumlu\ndeter | to discourage from acting | High prices deter buyers.'
+              'frugal | careful with money | He lives a frugal life. | tutumlu\ndeter | to discourage from acting | High prices deter buyers.\nlather'
             }
           />
         )}
       </Field>
-      {preview && <ParseErrors errors={preview.errors} />}
+      {rows && <ParseErrors errors={parseErrors} />}
       {checkError && (
         <FeedbackBanner tone="wrong" alert>
           {checkError}
@@ -293,7 +425,104 @@ function BulkWords() {
   );
 }
 
-function ParseErrors({ errors }: { errors: BulkParseResult['errors'] }) {
+/** remainingToday from a 429 SUGGEST_LIMIT error, else null. */
+function limitRemaining(err: unknown): number | null {
+  if (!(err instanceof ApiRequestError) || err.code !== ERROR_CODES.SUGGEST_LIMIT) return null;
+  const details = err.details as { remainingToday?: unknown } | undefined;
+  return typeof details?.remainingToday === 'number' ? details.remainingToday : 0;
+}
+
+/** Merges suggestions into the rows of a batch; fields the user pasted are kept. */
+function collect(batch: Row[], results: WordSuggestResult[], updates: Map<string, Partial<Row>>) {
+  batch.forEach((row, i) => {
+    const res = results[i];
+    const s = res?.suggestion;
+    if (!res || !s || !s.found) {
+      updates.set(row.key, { notFound: true });
+      return;
+    }
+    const definition = row.definition || s.definition;
+    updates.set(row.key, {
+      definition,
+      example: row.example || (s.examples[0] ?? ''),
+      translation: row.translation || (s.translation ?? ''),
+      phonetic: res.phonetic,
+      audioUrl: res.audioUrl,
+      suggested: { source: res.source, definition: s.definition },
+    });
+  });
+}
+
+function PreviewRow({
+  row,
+  first,
+  lang,
+  onEdit,
+}: {
+  row: Row;
+  first: boolean;
+  lang: string;
+  onEdit: (patch: Partial<Row>) => void;
+}) {
+  const complete = isComplete(row);
+  return (
+    <li className={cx('flex flex-col gap-2 px-4 py-2.5', !first && 'border-t border-border')}>
+      <div className="flex items-center gap-3">
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className="text-base font-semibold">{row.term}</span>
+          {!row.suggested && complete && (
+            <span className="truncate text-[13px] text-muted">
+              {row.definition}
+              {row.translation && ` · ${row.translation}`}
+            </span>
+          )}
+          {row.suggested && <SourceTag source={row.suggested.source} />}
+        </div>
+        {row.duplicate && (
+          <Pill>{row.duplicate === 'existing' ? 'Already added' : 'Repeated'}</Pill>
+        )}
+        {!row.duplicate && !complete && (
+          <Pill>{row.notFound ? 'No suggestion' : 'Needs definition'}</Pill>
+        )}
+      </div>
+      {row.suggested && (
+        <div className="flex flex-col gap-2">
+          <TextArea
+            rows={2}
+            aria-label={`Definition of ${row.term}`}
+            value={row.definition}
+            onChange={(e) => onEdit({ definition: e.target.value })}
+          />
+          <TextInput
+            size="sm"
+            aria-label={`Example for ${row.term}`}
+            value={row.example}
+            onChange={(e) => onEdit({ example: e.target.value })}
+          />
+          <TextInput
+            size="sm"
+            lang={lang}
+            aria-label={`Meaning of ${row.term} (${lang.toUpperCase()})`}
+            placeholder={`${lang.toUpperCase()} meaning (optional)`}
+            maxLength={60}
+            value={row.translation}
+            onChange={(e) => onEdit({ translation: e.target.value })}
+          />
+        </div>
+      )}
+    </li>
+  );
+}
+
+function Pill({ children }: { children: string }) {
+  return (
+    <span className="shrink-0 rounded-full bg-hard-bg px-2 py-0.5 text-xs font-semibold text-hard">
+      {children}
+    </span>
+  );
+}
+
+function ParseErrors({ errors }: { errors: BulkParseError[] }) {
   if (errors.length === 0) return null;
   return (
     <FeedbackBanner tone="hard">
