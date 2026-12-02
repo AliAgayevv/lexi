@@ -1,4 +1,9 @@
-import type { SentenceFeedback, SentenceMode } from '@lexi/shared';
+import type {
+  DictionarySense,
+  SentenceFeedback,
+  SentenceMode,
+  WordSuggestionModel,
+} from '@lexi/shared';
 
 export interface FeedbackTargetWord {
   term: string;
@@ -40,7 +45,25 @@ export type SentenceFeedbackResult =
   | ({ ok: true; feedback: SentenceFeedback } & AiUsage)
   | ({ ok: false; errorCode: string } & AiUsage);
 
-/** A provider of AI sentence feedback. Lets another vendor be added without touching callers. */
+export interface SuggestTerm {
+  term: string;
+  /** Dictionary context for this term (up to 8 senses), if the dictionary had it. */
+  senses?: readonly DictionarySense[];
+  /** Existing words it may be confused with: the only allowed `confusableWith` values. */
+  candidates: readonly { term: string; definition: string }[];
+}
+
+export interface SuggestInput {
+  terms: readonly SuggestTerm[];
+  /** Language name for the translation (e.g. "Turkish"), or null to leave it empty. */
+  translateTo: string | null;
+}
+
+export type SuggestResult =
+  | ({ ok: true; suggestions: WordSuggestionModel[] } & AiUsage)
+  | ({ ok: false; errorCode: string } & AiUsage);
+
+/** A provider of AI features. Lets another vendor be added without touching callers. */
 export interface AiProvider {
   readonly name: string;
   readonly model: string;
@@ -48,4 +71,6 @@ export interface AiProvider {
     input: SentenceFeedbackInput,
     options: FeedbackOptions,
   ): Promise<SentenceFeedbackResult>;
+  /** Fills definition, examples, note, translation and confusables for 1–10 terms. */
+  suggestWordFields(input: SuggestInput, options: { maxAttempts: number }): Promise<SuggestResult>;
 }

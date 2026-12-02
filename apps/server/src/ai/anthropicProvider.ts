@@ -1,6 +1,6 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
-import { SentenceFeedbackSchema } from '@lexi/shared';
+import { normalizeTerm, SentenceFeedbackSchema, WordSuggestionsModelSchema } from '@lexi/shared';
 import type { z } from 'zod';
 import type {
   AiCallRecord,
@@ -9,10 +9,19 @@ import type {
   FeedbackOptions,
   SentenceFeedbackInput,
   SentenceFeedbackResult,
+  SuggestInput,
+  SuggestResult,
 } from './AiProvider.js';
-import { SENTENCE_FEEDBACK_SYSTEM_PROMPT, buildSentenceFeedbackPrompt } from './prompts.js';
+import {
+  SENTENCE_FEEDBACK_SYSTEM_PROMPT,
+  WORD_SUGGEST_SYSTEM_PROMPT,
+  buildSentenceFeedbackPrompt,
+  buildWordSuggestPrompt,
+} from './prompts.js';
 
 const SENTENCE_MAX_TOKENS = 1000;
+/** Word suggestions: a base plus a budget per term. */
+export const suggestMaxTokens = (terms: number) => 400 + 250 * terms;
 /** Don't start a retry with less time than this left in the overall budget. */
 const MIN_RETRY_BUDGET_MS = 3000;
 
@@ -82,6 +91,27 @@ export class AnthropicProvider implements AiProvider {
     if (!result.ok) return result;
     const { value, ...usage } = result;
     return { ...usage, feedback: value };
+  }
+
+  async suggestWordFields(
+    input: SuggestInput,
+    options: { maxAttempts: number },
+  ): Promise<SuggestResult> {
+    const expected = input.terms.map((t) => normalizeTerm(t.term));
+    const result = await this.structured({
+      system: WORD_SUGGEST_SYSTEM_PROMPT,
+      prompt: buildWordSuggestPrompt(input),
+      maxTokens: suggestMaxTokens(input.terms.length),
+      schema: WordSuggestionsModelSchema,
+      maxAttempts: options.maxAttempts,
+      // One card per term, in order. Soft fields (confusables, lengths) are cleaned later.
+      accept: (v) =>
+        v.suggestions.length === expected.length &&
+        v.suggestions.every((s, i) => normalizeTerm(s.term) === expected[i]),
+    });
+    if (!result.ok) return result;
+    const { value, ...usage } = result;
+    return { ...usage, suggestions: value.suggestions };
   }
 
   private async structured<T>(req: StructuredRequest<T>): Promise<StructuredResult<T>> {
