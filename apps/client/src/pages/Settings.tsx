@@ -5,13 +5,16 @@ import { errorMessage } from '../api/http';
 import { useLogout, useSettings, useUpdateSettings } from '../api/queries';
 import {
   Button,
+  Checkbox,
   FeedbackBanner,
   Field,
   Loading,
   Panel,
   SessionHeader,
   TextInput,
+  languageName,
 } from '../components/ui';
+import { DictionaryAttribution } from '../components/DictionaryAttribution';
 import { disablePush, enablePush, getPushState, type PushState } from '../lib/push';
 
 export function Settings() {
@@ -33,6 +36,7 @@ export function Settings() {
               aiConfigured={settings.data.aiConfigured}
             />
             <PushSection vapidPublicKey={settings.data.vapidPublicKey} />
+            {settings.data.dictionaryProvider && <DictionaryAttribution />}
             <AccountSection />
           </>
         )}
@@ -56,7 +60,10 @@ function SettingsForm({
     dailyAiCallLimit: String(initial.dailyAiCallLimit),
     quietHoursStart: initial.quietHoursStart ?? '',
     quietHoursEnd: initial.quietHoursEnd ?? '',
+    dailySuggestLimit: String(initial.dailySuggestLimit),
+    nativeLanguage: initial.nativeLanguage,
   });
+  const [suggestTranslation, setSuggestTranslation] = useState(initial.suggestTranslation);
   const set = (key: keyof typeof values) => (e: { target: { value: string } }) =>
     setValues((v) => ({ ...v, [key]: e.target.value }));
 
@@ -72,6 +79,9 @@ function SettingsForm({
       dailyAiCallLimit: Number(values.dailyAiCallLimit),
       quietHoursStart: values.quietHoursStart || null,
       quietHoursEnd: values.quietHoursEnd || null,
+      dailySuggestLimit: Number(values.dailySuggestLimit),
+      nativeLanguage: values.nativeLanguage.trim().toLowerCase(),
+      suggestTranslation,
     });
   };
 
@@ -153,6 +163,45 @@ function SettingsForm({
           />
         )}
       </Field>
+      {aiConfigured && (
+        <Field
+          label="Daily word-suggestion limit"
+          hint="Words per day that “Suggest” and “Fill missing” may look up."
+        >
+          {(id) => (
+            <TextInput
+              id={id}
+              type="number"
+              inputMode="numeric"
+              min={0}
+              max={1000}
+              value={values.dailySuggestLimit}
+              onChange={set('dailySuggestLimit')}
+            />
+          )}
+        </Field>
+      )}
+      <Field
+        label="Your language"
+        hint={`Language code of the optional meaning field (${languageName(values.nativeLanguage.trim().toLowerCase() || 'tr')}).`}
+      >
+        {(id) => (
+          <TextInput
+            id={id}
+            value={values.nativeLanguage}
+            onChange={set('nativeLanguage')}
+            autoCapitalize="none"
+            spellCheck={false}
+            maxLength={3}
+            placeholder="tr"
+          />
+        )}
+      </Field>
+      {aiConfigured && (
+        <Checkbox checked={suggestTranslation} onChange={setSuggestTranslation}>
+          Suggest a {languageName(values.nativeLanguage.trim().toLowerCase() || 'tr')} meaning
+        </Checkbox>
+      )}
       <Button type="submit" size="md" disabled={update.isPending}>
         {update.isPending ? 'Saving…' : 'Save settings'}
       </Button>

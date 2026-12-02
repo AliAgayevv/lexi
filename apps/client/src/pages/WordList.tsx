@@ -4,6 +4,7 @@ import { Link, useNavigate } from 'react-router';
 import type { WordDto, WordStatus } from '@lexi/shared';
 import { errorMessage } from '../api/http';
 import { useDeleteWord, useRequeueWord, useUsage, useWords } from '../api/queries';
+import { DictionaryAttribution } from '../components/DictionaryAttribution';
 import {
   Definition,
   Phonetic,
@@ -148,6 +149,7 @@ function WordRow({ word, first }: { word: WordDto; first: boolean }) {
           {word.examples.map((e) => (
             <ExampleBox key={e} sentence={e} term={word.term} />
           ))}
+          {word.definitionSource === 'DICTIONARY_AI' && <DictionaryAttribution />}
           {(word.confusableGroup || word.lapses > 0) && (
             <p className="m-0 text-[13px] text-muted">
               {word.confusableGroup && `Similar-word group: ${word.confusableGroup}`}
@@ -192,6 +194,8 @@ function UsageCard() {
   const usage = useUsage();
   if (!usage.data) return null;
   const u = usage.data;
+  const feedback = u.byPurpose.SENTENCE_FEEDBACK;
+  const suggest = u.byPurpose.WORD_SUGGEST;
   return (
     <section
       aria-label="AI usage"
@@ -199,11 +203,13 @@ function UsageCard() {
     >
       <div className="flex min-w-0 flex-col gap-0.5">
         <span className="text-[13px] font-semibold text-text-2">
-          AI feedback · {monthName(u.month)}
+          AI usage · {monthName(u.month)}
         </span>
         <span className="text-[13px] text-muted">
-          {plural(u.calls, 'check')} · {compactNumber(u.inputTokens + u.outputTokens)} tokens ·{' '}
-          {modelLabel(u.model)}
+          {plural(feedback.calls, 'check')} · {plural(suggest.calls, 'suggestion call')}
+        </span>
+        <span className="text-[13px] text-muted">
+          {compactNumber(u.inputTokens + u.outputTokens)} tokens · {modelLabel(u.model)}
         </span>
       </div>
       <span className="shrink-0 font-display text-xl font-semibold">

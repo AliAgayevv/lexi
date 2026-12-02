@@ -4,6 +4,7 @@ import {
   NOW,
   SENTENCE_TEXT,
   WORDS,
+  SUGGESTIONS,
   sentenceFeedback,
   settings,
   todayCloze,
@@ -52,6 +53,25 @@ async function mockApi(page: Page, { today = todayStart, signedIn = true }: Mock
           ],
         });
       }
+      if (key === 'POST /api/ai/word-suggest') {
+        const { terms } = req.postDataJSON() as { terms: string[] };
+        return json(route, {
+          remainingToday: 88,
+          results: terms.map(
+            (term) =>
+              SUGGESTIONS[term] ?? {
+                term,
+                source: 'AI',
+                suggestion: null,
+                phonetic: null,
+                audioUrl: null,
+                senses: [],
+                similar: [],
+              },
+          ),
+        });
+      }
+      if (key === 'GET /api/words/check') return json(route, { duplicates: [] });
       if (key.startsWith('GET /api/quiz/')) return json(route, { word: WORDS.ubiquitous });
       if (key.startsWith('GET /api/words/')) {
         const id = decodeURIComponent(pathname.split('/').pop() ?? '');
@@ -183,4 +203,31 @@ test('Settings, edit word, login (no mockup)', async ({ page }) => {
   await page.goto('/login');
   await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
   await shot(page, '9-login');
+});
+
+test('10 Suggest (single word)', async ({ page }) => {
+  await mockApi(page);
+  await page.goto('/add');
+  await page.getByLabel('Word', { exact: true }).fill('lather');
+  await shot(page, '10-suggest-before');
+  await page.getByRole('button', { name: 'Suggest' }).click();
+  await expect(page.getByLabel('Turkish meaning (optional)')).toHaveValue('köpük');
+  await shot(page, '10-suggest-filled');
+  await shot(page, '10-suggest-filled-bottom', true);
+});
+
+test('11 Bulk paste: fill missing', async ({ page }) => {
+  await mockApi(page);
+  await page.goto('/add');
+  await page.getByRole('button', { name: 'Bulk paste' }).click();
+  await page
+    .getByRole('textbox')
+    .fill('frugal | careful with money | He lives a frugal life. | tutumlu\nlather\ntenacious');
+  await page.getByRole('button', { name: 'Preview & add' }).click();
+  await expect(page.getByRole('button', { name: 'Fill missing (2)' })).toBeVisible();
+  await shot(page, '11-bulk-before-fill');
+  await page.getByRole('button', { name: 'Fill missing (2)' }).click();
+  await expect(page.getByLabel('Meaning of tenacious (TR)')).toHaveValue('azimli, inatçı');
+  await shot(page, '11-bulk-filled');
+  await shot(page, '11-bulk-filled-bottom', true);
 });

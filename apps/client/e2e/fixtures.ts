@@ -8,6 +8,7 @@ import type {
   WordCard,
   WordDto,
   WordListResponse,
+  WordSuggestResult,
 } from '@lexi/shared';
 
 /** Wednesday, 2 December 2026, 12:00 in London (the mockups' date). */
@@ -334,7 +335,7 @@ const dto = (
 
 export const wordList: WordListResponse = {
   words: [
-    dto(WORDS.meticulous, 'LEARNING', 0),
+    dto(WORDS.meticulous, 'LEARNING', 0, { definitionSource: 'DICTIONARY_AI' }),
     dto(WORDS.candid, 'LEARNING', 1),
     dto(WORDS.reluctant, 'LEARNING', 3),
     dto(WORDS.mitigate, 'LEARNING', 7),
@@ -363,4 +364,53 @@ export const usage: UsageResponse = {
   },
   today: { calls: 3, limit: 40, suggestTerms: 12, suggestLimit: 100 },
   model: 'claude-haiku-5-5',
+};
+
+/** Word-suggest results by term (anything else: not found). */
+export const SUGGESTIONS: Record<string, WordSuggestResult> = {
+  lather: {
+    term: 'lather',
+    source: 'DICTIONARY_AI',
+    suggestion: {
+      term: 'lather',
+      found: true,
+      partOfSpeech: 'noun',
+      definition: 'the white foam you get when soap is mixed with water',
+      examples: [
+        'She rubbed the soap until a thick lather covered her hands.',
+        'This shampoo makes a rich lather.',
+      ],
+      note: 'work up a lather',
+      senseNote: 'Uses the "soap foam" sense, not "a nervous state".',
+      translation: 'köpük',
+      confusableWith: ['ladder'],
+    },
+    phonetic: '/ˈlæðɚ/',
+    audioUrl: null,
+    senses: [
+      { partOfSpeech: 'noun', definition: 'Foam made by mixing soap and water.' },
+      { partOfSpeech: 'noun', definition: 'A state of agitation or excitement.' },
+      { partOfSpeech: 'verb', definition: 'To cover with lather.' },
+    ],
+    similar: [{ id: 'w-ladder', term: 'ladder', confusableGroup: null }],
+  },
+  tenacious: {
+    term: 'tenacious',
+    source: 'AI',
+    suggestion: {
+      term: 'tenacious',
+      found: true,
+      partOfSpeech: 'adjective',
+      definition: 'not giving up easily; holding on firmly',
+      examples: ['She was tenacious in her search for the truth.'],
+      note: null,
+      senseNote: null,
+      translation: 'azimli, inatçı',
+      confusableWith: [],
+    },
+    phonetic: null,
+    audioUrl: null,
+    senses: [],
+    similar: [],
+  },
 };

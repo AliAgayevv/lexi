@@ -123,12 +123,15 @@ commands load it through `apps/server/prisma.config.ts`.
 | `AI_MODEL`                                             | `claude-haiku-5-5`      | Model for sentence feedback.                                                |
 | `AI_INPUT_PRICE_PER_MTOK` / `AI_OUTPUT_PRICE_PER_MTOK` | `0.10` / `0.50`         | USD per million tokens, only for the cost estimate shown on the Words page. |
 | `AI_TIMEOUT_MS`                                        | `20000`                 | Total time budget for one feedback request, including the retry.            |
+| `AI_ENABLED`                                           | `true`                  | `false` turns all AI off even with a key (self-rating; no "Suggest").       |
+| `DICTIONARY_PROVIDER`                                  | `freedictionary`        | `none` turns the dictionary off (suggestions are then AI-only).             |
 | `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY`               | empty                   | Web Push keys. Empty = push off.                                            |
 | `VAPID_SUBJECT`                                        | —                       | `mailto:` or `https:` contact for push services.                            |
 | `DEFAULT_TIMEZONE`                                     | `Asia/Baku`             | Initial timezone (changeable in Settings).                                  |
 
-The daily new-word count, quiz times, quiet hours, timezone and daily AI limit are
-changed in the app (**Settings**) and stored in the database.
+The daily new-word count, quiz times, quiet hours, timezone, daily AI limits, your
+language and whether to suggest a meaning in it are changed in the app (**Settings**)
+and stored in the database.
 
 ## AI sentence feedback
 
@@ -142,8 +145,55 @@ changed in the app (**Settings**) and stored in the database.
   word counts as a failure and is **retried once** within `AI_TIMEOUT_MS`. A refusal is
   not retried. After that, the app asks you to rate yourself.
 - What you write is put inside a delimited `<learner_text>` block and treated as data.
-- Token usage is stored per attempt. The Words page shows this month's calls, tokens
-  and estimated cost, plus today's count against the daily limit.
+- Every API call, retries included, is stored as an `AiCall` row (purpose, model,
+  tokens, success). The daily limit counts these rows; the Words page shows this
+  month's calls per purpose, tokens and estimated cost.
+
+## Word suggestions and the dictionary
+
+On **Add words**, "Suggest" (next to the Word field; hidden when AI is off) fills the
+definition, part of speech, one or two examples, a note, the meaning in your language,
+the IPA and a recording. Nothing is saved until you press "Add to queue". In bulk paste,
+lines with just a word get **Fill missing**, which fills them in an editable preview.
+
+`POST /api/ai/word-suggest { terms: string[1..10] }`, per term:
+
+1. Duplicates are checked first (client, `check-bulk`); the AI is not asked for words
+   you already have unless you insist.
+2. Dictionary lookup, cache first: [Free Dictionary API](https://dictionaryapi.dev)
+   (Wiktionary data, no key). Cached in `DictionaryEntry` for 30 days (not found: 7).
+   5 s timeout, at most 2 requests in flight, spaced out. Any failure falls back to
+   AI-only, tagged "AI" instead of "Dictionary + AI".
+3. Similar-word candidates are pre-filtered on the server (Levenshtein ≤ 2, shared
+   prefix/stem of 4+ letters, or the same part of speech with a shared stem; at most
+   20). The whole word list is never sent. The model may only pick from these; other
+   picks are dropped. The UI asks "Similar to: X — add to the same group?" and sets the
+   group only after you confirm.
+4. One call for all terms: up to 8 dictionary senses as context, `effort: "low"`,
+   thinking off, structured output, `max_tokens = 400 + 250 × terms`, one retry.
+5. "Other meanings" lists the raw dictionary senses; picking one replaces the definition
+   (no extra call) and clears the meaning only if the AI wrote it and you didn't edit it.
+
+The daily suggest limit (Settings, default 100) counts **terms**. A batch larger than
+what is left gets `429 SUGGEST_LIMIT` with `remainingToday`; bulk fill then retries with
+that many terms. One suggestion costs roughly $0.00015 per word with Haiku 5.5.
+
+`npm run backfill:dictionary [-- --dry]` fills only empty `phonetic` / `audioUrl` of
+existing words (never definitions or meanings), through the same cache and rate limit.
+
+The speaker button plays the dictionary recording and falls back to the browser's speech
+synthesis. Example sentences always use speech synthesis. Definitions and audio from the
+dictionary come from Wiktionary via the Free Dictionary API (credited in Settings and on
+words whose definition came from it).
+
+## Meaning in your language
+
+A word can have a short meaning in your language (`translation`, at most 60 characters,
+e.g. `köpük` or `isteksiz, gönülsüz`). The English definition stays the primary meaning.
+It is shown under the definition on the New word screen, and on Review, Cloze/Production
+and Quiz cards **only after the answer is shown**, so recall never becomes a translation
+lookup. It is not shown in the sentence task. Bulk paste takes it as an optional 4th
+column: `word | definition | example | turkish`. Search also matches it.
 
 ## API additions for the UI (read-only)
 
@@ -214,6 +264,7 @@ cached for a year. A new deploy is picked up by the service worker on the next l
 | `npm run db:seed -- [--demo] [--reset]`       | Seed                                                |
 | `npm run db:studio -w @lexi/server`           | Prisma Studio                                       |
 | `npm run vapid`                               | New VAPID key pair                                  |
+| `npm run backfill:dictionary [-- --dry]`      | Fill missing IPA/audio of existing words            |
 | `node apps/client/scripts/generate-icons.mjs` | Regenerate PWA icons (no dependencies)              |
 | `npm run screenshots -w @lexi/client`         | Playwright: 390×844 shots of every screen           |
 
@@ -241,12 +292,15 @@ on `npm ci`.
 - **Word**: the word, its content, status (`QUEUED` → `LEARNING` → `LEARNED`) and the FSRS
   card fields (`due`, `stability`, `difficulty`, `state`, `reps`, `lapses`, …).
   `queuedAt` sets the queue order. `confusableGroup` (normalized) is used for
-  interference avoidance.
+  interference avoidance. Optional `translation`, `phonetic`, `audioUrl`, and
+  `definitionSource` (`DICTIONARY_AI` / `AI` / `MANUAL`).
 - **ReviewLog**: every answer, with its source (`SESSION`, `SENTENCE_TASK`,
   `QUIZ_NOTIFICATION`), format, local `reviewDay` and `scheduled`, which says whether this
   rating updated FSRS. Graduation counts distinct days of scheduled `GOOD`/`EASY` logs.
 - **SentenceAttempt / SentenceAttemptWord**: your text, the AI result, per-word
-  verdicts, tokens and errors.
+  verdicts and errors.
+- **AiCall**: one row per AI API call (purpose `SENTENCE_FEEDBACK` / `WORD_SUGGEST`,
+  model, tokens, terms, success, local day). **DictionaryEntry**: dictionary cache.
 - **DailySession**: one row per local day: current step, which words are in today's
   sentence task, which new words were picked, and the backlog cap.
 - **PushSubscription, QuizPush, Settings** (one row).
