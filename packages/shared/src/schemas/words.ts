@@ -1,0 +1,98 @@
+import { z } from 'zod';
+import { CARD_STATES, WORD_STATUSES } from '../enums.js';
+import { IsoDateTimeSchema } from './common.js';
+
+const optionalText = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .nullish()
+    .transform((v) => (v == null || v === '' ? null : v));
+
+export const WordInputSchema = z.object({
+  term: z.string().trim().min(1, 'Term is required').max(100),
+  definition: z.string().trim().min(1, 'Definition is required').max(1000),
+  examples: z
+    .array(z.string().trim().min(1).max(500))
+    .min(1, 'Add at least one example sentence')
+    .max(3, 'At most 3 example sentences'),
+  partOfSpeech: optionalText(40),
+  notes: optionalText(2000),
+  confusableGroup: optionalText(100),
+});
+export type WordInput = z.input<typeof WordInputSchema>;
+export type WordInputParsed = z.output<typeof WordInputSchema>;
+
+export const CreateWordBodySchema = WordInputSchema.extend({
+  /** Create even if a word with the same term exists. */
+  allowDuplicate: z.boolean().optional().default(false),
+});
+export type CreateWordBody = z.input<typeof CreateWordBodySchema>;
+
+export const UpdateWordBodySchema = WordInputSchema.partial();
+export type UpdateWordBody = z.input<typeof UpdateWordBodySchema>;
+
+export const BulkCreateBodySchema = z.object({
+  words: z.array(WordInputSchema).min(1).max(200),
+  /** If false, words whose term already exists are skipped and reported. */
+  allowDuplicates: z.boolean().optional().default(false),
+});
+export type BulkCreateBody = z.input<typeof BulkCreateBodySchema>;
+
+export const WordListQuerySchema = z.object({
+  q: z.string().trim().max(100).optional(),
+  status: z.enum(WORD_STATUSES).optional(),
+});
+export type WordListQuery = z.infer<typeof WordListQuerySchema>;
+
+export const WordDtoSchema = z.object({
+  id: z.string(),
+  term: z.string(),
+  definition: z.string(),
+  examples: z.array(z.string()),
+  partOfSpeech: z.string().nullable(),
+  notes: z.string().nullable(),
+  confusableGroup: z.string().nullable(),
+  status: z.enum(WORD_STATUSES),
+  state: z.enum(CARD_STATES),
+  due: IsoDateTimeSchema,
+  reps: z.number().int(),
+  lapses: z.number().int(),
+  stability: z.number(),
+  introducedAt: IsoDateTimeSchema.nullable(),
+  learnedAt: IsoDateTimeSchema.nullable(),
+  createdAt: IsoDateTimeSchema,
+});
+export type WordDto = z.infer<typeof WordDtoSchema>;
+
+export const WordCountsSchema = z.object({
+  queued: z.number().int(),
+  learning: z.number().int(),
+  learned: z.number().int(),
+});
+export type WordCounts = z.infer<typeof WordCountsSchema>;
+
+export const WordListResponseSchema = z.object({
+  words: z.array(WordDtoSchema),
+  counts: WordCountsSchema,
+});
+export type WordListResponse = z.infer<typeof WordListResponseSchema>;
+
+export const WordResponseSchema = z.object({ word: WordDtoSchema });
+export type WordResponse = z.infer<typeof WordResponseSchema>;
+
+export const BulkCreateResponseSchema = z.object({
+  created: z.number().int(),
+  skippedDuplicates: z.array(z.string()),
+  queueSize: z.number().int(),
+});
+export type BulkCreateResponse = z.infer<typeof BulkCreateResponseSchema>;
+
+export const DuplicateCheckQuerySchema = z.object({ term: z.string().trim().min(1).max(100) });
+export const DuplicateCheckResponseSchema = z.object({
+  duplicates: z.array(
+    z.object({ id: z.string(), term: z.string(), status: z.enum(WORD_STATUSES) }),
+  ),
+});
+export type DuplicateCheckResponse = z.infer<typeof DuplicateCheckResponseSchema>;

@@ -1,0 +1,231 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  BulkCreateResponseSchema,
+  DuplicateCheckResponseSchema,
+  MeResponseSchema,
+  QuizResponseSchema,
+  ReviewResponseSchema,
+  SentenceFeedbackResponseSchema,
+  SettingsResponseSchema,
+  TodayResponseSchema,
+  UsageResponseSchema,
+  WordListResponseSchema,
+  WordResponseSchema,
+  type BulkCreateBody,
+  type CreateWordBody,
+  type IntroduceBody,
+  type ReviewBody,
+  type SentenceFeedbackBody,
+  type TodayResponse,
+  type UpdateSettingsBody,
+  type UpdateWordBody,
+  type WordListQuery,
+} from '@lexi/shared';
+import { api, apiVoid } from './http';
+
+export const keys = {
+  me: ['me'] as const,
+  today: ['today'] as const,
+  words: (q: WordListQuery = {}) => ['words', q] as const,
+  allWords: ['words'] as const,
+  word: (id: string) => ['word', id] as const,
+  settings: ['settings'] as const,
+  usage: ['usage'] as const,
+  quiz: (wordId: string) => ['quiz', wordId] as const,
+};
+
+// --- auth ---------------------------------------------------------------
+
+export function useMe() {
+  return useQuery({
+    queryKey: keys.me,
+    queryFn: () => api(MeResponseSchema, '/api/auth/me'),
+    retry: false,
+    staleTime: Infinity,
+  });
+}
+
+export function useLogin() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (password: string) =>
+      api(MeResponseSchema, '/api/auth/login', { method: 'POST', body: { password } }),
+    onSuccess: (me) => qc.setQueryData(keys.me, me),
+  });
+}
+
+export function useLogout() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => apiVoid('/api/auth/logout', { method: 'POST' }),
+    onSuccess: () => qc.clear(),
+  });
+}
+
+// --- today ----------------------------------------------------------------
+
+export function useToday() {
+  return useQuery({
+    queryKey: keys.today,
+    queryFn: () => api(TodayResponseSchema, '/api/session/today'),
+    // The day can roll over while the app stays open.
+    refetchOnWindowFocus: true,
+  });
+}
+
+function useSetToday() {
+  const qc = useQueryClient();
+  return (today: TodayResponse | null) => {
+    if (today) qc.setQueryData(keys.today, today);
+    void qc.invalidateQueries({ queryKey: keys.allWords });
+  };
+}
+
+export function useSubmitReview() {
+  const setToday = useSetToday();
+  return useMutation({
+    mutationFn: (body: ReviewBody) =>
+      api(ReviewResponseSchema, '/api/reviews', { method: 'POST', body }),
+    onSuccess: (res) => setToday(res.today),
+  });
+}
+
+/** Holds on to the new Today state: the caller applies it once the user has read the feedback. */
+export function useSentenceFeedback() {
+  return useMutation({
+    mutationFn: (body: SentenceFeedbackBody) =>
+      api(SentenceFeedbackResponseSchema, '/api/ai/sentence-feedback', { method: 'POST', body }),
+  });
+}
+
+export function useApplyToday() {
+  return useSetToday();
+}
+
+export function useIntroduce() {
+  const setToday = useSetToday();
+  return useMutation({
+    mutationFn: (body: IntroduceBody) =>
+      api(TodayResponseSchema, '/api/session/introduce', { method: 'POST', body }),
+    onSuccess: (today) => setToday(today),
+  });
+}
+
+// --- words ----------------------------------------------------------------
+
+function wordsPath(q: WordListQuery): string {
+  const params = new URLSearchParams();
+  if (q.q) params.set('q', q.q);
+  if (q.status) params.set('status', q.status);
+  const s = params.toString();
+  return s ? `/api/words?${s}` : '/api/words';
+}
+
+export function useWords(q: WordListQuery = {}) {
+  return useQuery({
+    queryKey: keys.words(q),
+    queryFn: () => api(WordListResponseSchema, wordsPath(q)),
+    placeholderData: (prev) => prev,
+  });
+}
+
+export function useWord(id: string) {
+  return useQuery({
+    queryKey: keys.word(id),
+    queryFn: () => api(WordResponseSchema, `/api/words/${encodeURIComponent(id)}`),
+  });
+}
+
+export function checkDuplicates(term: string) {
+  return api(DuplicateCheckResponseSchema, `/api/words/check?term=${encodeURIComponent(term)}`);
+}
+
+function useInvalidateWords() {
+  const qc = useQueryClient();
+  return () => {
+    void qc.invalidateQueries({ queryKey: keys.allWords });
+    void qc.invalidateQueries({ queryKey: keys.today });
+  };
+}
+
+export function useCreateWord() {
+  const invalidate = useInvalidateWords();
+  return useMutation({
+    mutationFn: (body: CreateWordBody) =>
+      api(WordResponseSchema, '/api/words', { method: 'POST', body }),
+    onSuccess: invalidate,
+  });
+}
+
+export function useBulkCreate() {
+  const invalidate = useInvalidateWords();
+  return useMutation({
+    mutationFn: (body: BulkCreateBody) =>
+      api(BulkCreateResponseSchema, '/api/words/bulk', { method: 'POST', body }),
+    onSuccess: invalidate,
+  });
+}
+
+export function useUpdateWord(id: string) {
+  const invalidate = useInvalidateWords();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: UpdateWordBody) =>
+      api(WordResponseSchema, `/api/words/${encodeURIComponent(id)}`, { method: 'PATCH', body }),
+    onSuccess: (res) => {
+      qc.setQueryData(keys.word(id), res);
+      invalidate();
+    },
+  });
+}
+
+export function useDeleteWord() {
+  const invalidate = useInvalidateWords();
+  return useMutation({
+    mutationFn: (id: string) =>
+      apiVoid(`/api/words/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+    onSuccess: invalidate,
+  });
+}
+
+export function useRequeueWord() {
+  const invalidate = useInvalidateWords();
+  return useMutation({
+    mutationFn: (id: string) =>
+      api(WordResponseSchema, `/api/words/${encodeURIComponent(id)}/requeue`, { method: 'POST' }),
+    onSuccess: invalidate,
+  });
+}
+
+// --- quiz, settings, usage --------------------------------------------------
+
+export function useQuizWord(wordId: string) {
+  return useQuery({
+    queryKey: keys.quiz(wordId),
+    queryFn: () => api(QuizResponseSchema, `/api/quiz/${encodeURIComponent(wordId)}`),
+    retry: false,
+  });
+}
+
+export function useSettings() {
+  return useQuery({
+    queryKey: keys.settings,
+    queryFn: () => api(SettingsResponseSchema, '/api/settings'),
+  });
+}
+
+export function useUpdateSettings() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: UpdateSettingsBody) =>
+      api(SettingsResponseSchema, '/api/settings', { method: 'PUT', body }),
+    onSuccess: (res) => {
+      qc.setQueryData(keys.settings, res);
+      void qc.invalidateQueries({ queryKey: keys.today });
+    },
+  });
+}
+
+export function useUsage() {
+  return useQuery({ queryKey: keys.usage, queryFn: () => api(UsageResponseSchema, '/api/usage') });
+}

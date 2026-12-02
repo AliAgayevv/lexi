@@ -1,0 +1,127 @@
+import Anthropic from '@anthropic-ai/sdk';
+import { describe, expect, it, vi } from 'vitest';
+import type { SentenceFeedback } from '@lexi/shared';
+import { AnthropicProvider } from './anthropicProvider.js';
+import { buildSentenceFeedbackPrompt } from './prompts.js';
+
+const good: SentenceFeedback = {
+  verdict: 'CORRECT',
+  correctedText: 'She kept meticulous notes.',
+  explanation: 'Natural and correct.',
+  perWord: [{ term: 'meticulous', verdict: 'CORRECT', note: '' }],
+};
+
+interface FakeResponse {
+  stop_reason: string;
+  parsed_output: unknown;
+  usage: { input_tokens: number; output_tokens: number };
+}
+
+const reply = (parsed: unknown, stop = 'end_turn'): FakeResponse => ({
+  stop_reason: stop,
+  parsed_output: parsed,
+  usage: { input_tokens: 300, output_tokens: 80 },
+});
+
+function providerWith(...results: (FakeResponse | Error)[]) {
+  const parse = vi.fn();
+  for (const r of results) {
+    if (r instanceof Error) parse.mockRejectedValueOnce(r);
+    else parse.mockResolvedValueOnce(r);
+  }
+  const client = { messages: { parse } } as unknown as Anthropic;
+  return { provider: new AnthropicProvider('key', 'claude-haiku-5-5', 20_000, client), parse };
+}
+
+const input = {
+  words: [{ term: 'meticulous', definition: 'very careful', partOfSpeech: 'adjective' }],
+  text: 'She kept meticulous notes.',
+  mode: 'PER_WORD' as const,
+};
+const options = { maxAttempts: 2, isAcceptable: () => true };
+
+describe('AnthropicProvider.sentenceFeedback', () => {
+  it('returns validated feedback with token usage', async () => {
+    const { provider, parse } = providerWith(reply(good));
+    const result = await provider.sentenceFeedback(input, options);
+    expect(result).toMatchObject({
+      ok: true,
+      feedback: good,
+      calls: 1,
+      inputTokens: 300,
+      outputTokens: 80,
+    });
+
+    const params = parse.mock.calls[0]?.[0] as Record<string, unknown>;
+    expect(params).toMatchObject({
+      model: 'claude-haiku-5-5',
+      max_tokens: 1000,
+      thinking: { type: 'disabled' },
+      output_config: { effort: 'low' },
+    });
+    expect(params).not.toHaveProperty('temperature');
+  });
+
+  it('retries once on invalid output and sums usage across calls', async () => {
+    const { provider } = providerWith(reply({ verdict: 'MAYBE' }), reply(good));
+    const result = await provider.sentenceFeedback(input, options);
+    expect(result).toMatchObject({ ok: true, calls: 2, inputTokens: 600, outputTokens: 160 });
+  });
+
+  it('treats stop_reason max_tokens as an error and retries', async () => {
+    const { provider } = providerWith(reply(null, 'max_tokens'), reply(null, 'max_tokens'));
+    const result = await provider.sentenceFeedback(input, options);
+    expect(result).toMatchObject({ ok: false, errorCode: 'MAX_TOKENS', calls: 2 });
+  });
+
+  it('fails when the semantic check rejects the answer twice', async () => {
+    const { provider } = providerWith(reply(good), reply(good));
+    const result = await provider.sentenceFeedback(input, {
+      maxAttempts: 2,
+      isAcceptable: () => false,
+    });
+    expect(result).toMatchObject({ ok: false, errorCode: 'INVALID_OUTPUT', calls: 2 });
+  });
+
+  it('does not retry a refusal', async () => {
+    const { provider, parse } = providerWith(reply(null, 'refusal'), reply(good));
+    const result = await provider.sentenceFeedback(input, options);
+    expect(result).toMatchObject({ ok: false, errorCode: 'REFUSAL', calls: 1 });
+    expect(parse).toHaveBeenCalledTimes(1);
+  });
+
+  it('retries a timeout but not an authentication error', async () => {
+    const timeout = new Anthropic.APIConnectionTimeoutError();
+    const { provider: p1 } = providerWith(timeout, reply(good));
+    expect(await p1.sentenceFeedback(input, options)).toMatchObject({ ok: true, calls: 2 });
+
+    const auth = new Anthropic.AuthenticationError(401, undefined, 'bad key', new Headers());
+    const { provider: p2, parse } = providerWith(auth, reply(good));
+    expect(await p2.sentenceFeedback(input, options)).toMatchObject({
+      ok: false,
+      errorCode: 'API_401',
+    });
+    expect(parse).toHaveBeenCalledTimes(1);
+  });
+
+  it('respects maxAttempts = 1 (daily limit nearly used up)', async () => {
+    const { provider, parse } = providerWith(reply({}), reply(good));
+    const result = await provider.sentenceFeedback(input, { ...options, maxAttempts: 1 });
+    expect(result).toMatchObject({ ok: false, calls: 1 });
+    expect(parse).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('buildSentenceFeedbackPrompt', () => {
+  it('lists the target words and fences the learner text', () => {
+    const prompt = buildSentenceFeedbackPrompt({
+      ...input,
+      words: [...input.words, { term: 'wary', definition: 'cautious', partOfSpeech: null }],
+      mode: 'PARAGRAPH',
+    });
+    expect(prompt).toContain('1. meticulous (adjective): very careful');
+    expect(prompt).toContain('2. wary: cautious');
+    expect(prompt).toContain('one short paragraph');
+    expect(prompt).toMatch(/<learner_text>\nShe kept meticulous notes\.\n<\/learner_text>/);
+  });
+});

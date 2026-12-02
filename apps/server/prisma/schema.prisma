@@ -1,0 +1,224 @@
+// Lexi data model. See README "Data model" for the reasoning behind each table.
+
+generator client {
+  provider               = "prisma-client"
+  output                 = "../src/generated/prisma"
+  runtime                = "nodejs"
+  moduleFormat           = "esm"
+  generatedFileExtension = "ts"
+  importFileExtension    = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum WordStatus {
+  QUEUED
+  LEARNING
+  LEARNED
+}
+
+/// ts-fsrs State
+enum CardState {
+  NEW
+  LEARNING
+  REVIEW
+  RELEARNING
+}
+
+enum Rating {
+  AGAIN
+  HARD
+  GOOD
+  EASY
+}
+
+enum ReviewFormat {
+  RECOGNITION
+  PRODUCTION
+  CLOZE
+  SENTENCE
+}
+
+enum ReviewSource {
+  SESSION
+  QUIZ_NOTIFICATION
+  SENTENCE_TASK
+}
+
+enum Verdict {
+  CORRECT
+  MINOR_ISSUES
+  INCORRECT
+}
+
+enum SentenceMode {
+  PER_WORD
+  PARAGRAPH
+}
+
+enum SessionStep {
+  REVIEWS
+  SENTENCES
+  NEW_WORDS
+  DONE
+}
+
+model Word {
+  id              String     @id @default(cuid())
+  term            String
+  /// lowercase + trimmed term, for duplicate warnings
+  termNormalized  String
+  definition      String
+  examples        String[]
+  partOfSpeech    String?
+  notes           String?
+  /// normalized confusable-group tag, e.g. "reluctant/hesitant"
+  confusableGroup String?
+  status          WordStatus @default(QUEUED)
+  /// FIFO key of the new-word queue; "move back to queue" resets it
+  queuedAt        DateTime   @default(now())
+  introducedAt    DateTime?
+  learnedAt       DateTime?
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  // FSRS card (one per word, FSRS-6 via ts-fsrs DefaultScheduler)
+  due            DateTime  @default(now())
+  stability      Float     @default(0)
+  difficulty     Float     @default(0)
+  elapsedDays    Int       @default(0)
+  scheduledDays  Int       @default(0)
+  learningSteps  Int       @default(0)
+  reps           Int       @default(0)
+  lapses         Int       @default(0)
+  state          CardState @default(NEW)
+  /// ts-fsrs scheduleStatus ("new" | "learning" | "review" ...)
+  scheduleStatus String    @default("new")
+  lastReview     DateTime?
+
+  introducedInSession   DailySession? @relation("IntroducedIn", fields: [introducedInSessionId], references: [id], onDelete: SetNull)
+  introducedInSessionId String?
+
+  reviews       ReviewLog[]
+  sentenceLinks SentenceAttemptWord[]
+  quizPushes    QuizPush[]
+
+  @@index([status, queuedAt])
+  @@index([status, due])
+  @@index([termNormalized])
+}
+
+model ReviewLog {
+  id          String       @id @default(cuid())
+  word        Word         @relation(fields: [wordId], references: [id], onDelete: Cascade)
+  wordId      String
+  rating      Rating
+  format      ReviewFormat
+  source      ReviewSource
+  responseMs  Int?
+  reviewedAt  DateTime     @default(now())
+  /// local calendar day (Settings.timezone) of the review
+  reviewDay   DateTime     @db.Date
+  /// true if this rating updated the FSRS card (only the first rating of a day does)
+  scheduled   Boolean
+  typedAnswer String?
+  /// "I was right" pressed over the auto-check
+  overridden  Boolean      @default(false)
+
+  session           DailySession?    @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+  sessionId         String?
+  sentenceAttempt   SentenceAttempt? @relation(fields: [sentenceAttemptId], references: [id], onDelete: SetNull)
+  sentenceAttemptId String?
+
+  @@index([wordId, reviewDay])
+  @@index([reviewDay])
+}
+
+model SentenceAttempt {
+  id            String       @id @default(cuid())
+  mode          SentenceMode
+  text          String
+  /// null = feedback unavailable (error, limit, or AI not configured)
+  verdict       Verdict?
+  correctedText String?
+  explanation   String?
+  model         String?
+  /// totals across all API calls of this attempt (retry included)
+  inputTokens   Int          @default(0)
+  outputTokens  Int          @default(0)
+  aiCalls       Int          @default(0)
+  errorCode     String?
+  day           DateTime     @db.Date
+  createdAt     DateTime     @default(now())
+
+  words   SentenceAttemptWord[]
+  reviews ReviewLog[]
+
+  @@index([day])
+  @@index([createdAt])
+}
+
+model SentenceAttemptWord {
+  attempt   SentenceAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  attemptId String
+  word      Word            @relation(fields: [wordId], references: [id], onDelete: Cascade)
+  wordId    String
+  verdict   Verdict?
+  note      String?
+
+  @@id([attemptId, wordId])
+  @@index([wordId])
+}
+
+model DailySession {
+  id              String      @id @default(cuid())
+  /// local calendar day (Settings.timezone)
+  day             DateTime    @unique @db.Date
+  step            SessionStep @default(REVIEWS)
+  /// fixed at session start: introduced words that still need their first (sentence) review
+  sentenceWordIds String[]
+  /// picked when the session first reaches the new-words step
+  newWordIds      String[]
+  newPickedAt     DateTime?
+  /// today's new-word cap after the backlog guard
+  newWordsCap     Int
+  backlogReason   String?
+  startedAt       DateTime    @default(now())
+  completedAt     DateTime?
+
+  reviews         ReviewLog[]
+  introducedWords Word[]      @relation("IntroducedIn")
+}
+
+model PushSubscription {
+  id        String   @id @default(cuid())
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  createdAt DateTime @default(now())
+}
+
+model QuizPush {
+  id         String    @id @default(cuid())
+  /// local "YYYY-MM-DDTHH:mm" of the quiz time; unique so a slot is never sent twice
+  slot       String    @unique
+  word       Word      @relation(fields: [wordId], references: [id], onDelete: Cascade)
+  wordId     String
+  sentAt     DateTime  @default(now())
+  answeredAt DateTime?
+
+  @@index([wordId])
+}
+
+model Settings {
+  id               Int      @id @default(1)
+  newWordsPerDay   Int      @default(6)
+  quizTimes        String[] @default(["11:00", "15:00", "19:00"])
+  timezone         String   @default("Asia/Baku")
+  dailyAiCallLimit Int      @default(60)
+  quietHoursStart  String?  @default("22:00")
+  quietHoursEnd    String?  @default("08:00")
+  updatedAt        DateTime @updatedAt
+}

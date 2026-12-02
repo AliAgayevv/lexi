@@ -1,0 +1,45 @@
+{
+  "name": "lexi",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/shared",
+    "apps/server",
+    "apps/client"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "npm run build -w @lexi/shared && concurrently -k -n shared,server,client -c gray,blue,magenta \"npm run dev -w @lexi/shared\" \"npm run dev -w @lexi/server\" \"npm run dev -w @lexi/client\"",
+    "build": "npm run build -w @lexi/shared && npm run build -w @lexi/server && npm run build -w @lexi/client",
+    "start": "npm run start -w @lexi/server",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "npm run build -w @lexi/shared && npm run typecheck --workspaces --if-present",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "db:up": "docker compose up -d db",
+    "db:migrate": "npm run db:migrate -w @lexi/server",
+    "db:seed": "npm run db:seed -w @lexi/server",
+    "vapid": "npm run vapid -w @lexi/server"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/node": "26.6.11",
+    "concurrently": "10.1.0",
+    "eslint": "10.16.0",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "globals": "17.15.0",
+    "prettier": "3.10.1",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.74.0",
+    "vitest": "5.1.2"
+  },
+  "allowScripts": {
+    "prisma@7.10.1": true,
+    "@prisma/engines@7.10.1": true,
+    "esbuild@0.28.2": true
+  }
+}
