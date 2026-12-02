@@ -1,22 +1,45 @@
-import { useRef, useState, type FormEvent } from 'react';
-import { checkTypedAnswer, type AnswerCheck, type Rating, type ReviewCard } from '@lexi/shared';
+import { useRef, useState, type FormEvent, type ReactNode } from 'react';
+import {
+  checkTypedAnswer,
+  RATING_LABELS,
+  type AnswerCheck,
+  type Rating,
+  type ReviewCard,
+  type TodayProgress,
+} from '@lexi/shared';
 import { errorMessage } from '../../api/http';
 import { useSubmitReview } from '../../api/queries';
-import { RatingBar } from '../../components/RatingBar';
-import { Button, Card, Notice, TextInput } from '../../components/ui';
-import { TermHeading, WordDetails } from '../../components/WordDetails';
+import {
+  Button,
+  Definition,
+  ExampleBox,
+  FeedbackBanner,
+  Field,
+  PartOfSpeech,
+  RatingBar,
+  RevealSection,
+  SessionHeader,
+  SmallButton,
+  Spacer,
+  StudyCard,
+  TextInput,
+  WordRow,
+} from '../../components/ui';
 import { useHotkeys } from '../../hooks/useHotkeys';
+import { intervalLabel } from '../../lib/format';
+
+type RateExtra = { responseMs: number; typedAnswer?: string; overridden?: boolean };
 
 /** Works through today's review queue one card at a time; the server decides what comes next. */
-export function ReviewStep({ cards }: { cards: ReviewCard[] }) {
+export function ReviewStep({ cards, progress }: { cards: ReviewCard[]; progress: TodayProgress }) {
   const submit = useSubmitReview();
   const card = cards[0];
   if (!card) return null;
 
-  const rate = (
-    rating: Rating,
-    extra: { responseMs: number; typedAnswer?: string; overridden?: boolean },
-  ) =>
+  const total = progress.reviewsDone + progress.reviewsLeft;
+  const position = Math.min(progress.reviewsDone + 1, total);
+
+  const rate = (rating: Rating, extra: RateExtra) =>
     submit.mutate({
       wordId: card.word.id,
       rating,
@@ -27,30 +50,45 @@ export function ReviewStep({ cards }: { cards: ReviewCard[] }) {
 
   // Key by id + retry flag so a card coming back starts fresh.
   const key = `${card.word.id}:${card.isRetry}:${cards.length}`;
+  const error = submit.isError ? (
+    <FeedbackBanner tone="wrong" alert>
+      {errorMessage(submit.error)}
+    </FeedbackBanner>
+  ) : null;
+
   return (
-    <div className="space-y-4">
-      {card.isRetry && <p className="text-sm text-stone-500">Once more — this one came back.</p>}
+    <>
+      <SessionHeader
+        title="Reviews"
+        subtitle={`${position} of ${total}`}
+        progress={total === 0 ? 0 : progress.reviewsDone / total}
+      />
       {card.format === 'RECOGNITION' ? (
-        <RecognitionCard key={key} card={card} busy={submit.isPending} onRate={rate} />
+        <RecognitionCard
+          key={key}
+          card={card}
+          busy={submit.isPending}
+          onRate={rate}
+          error={error}
+        />
       ) : (
-        <TypeAnswerCard key={key} card={card} busy={submit.isPending} onRate={rate} />
+        <TypeAnswerCard key={key} card={card} busy={submit.isPending} onRate={rate} error={error} />
       )}
-      {submit.isError && <Notice tone="error">{errorMessage(submit.error)}</Notice>}
-    </div>
+    </>
   );
 }
 
 interface CardProps {
   card: ReviewCard;
   busy: boolean;
-  onRate: (
-    rating: Rating,
-    extra: { responseMs: number; typedAnswer?: string; overridden?: boolean },
-  ) => void;
+  onRate: (rating: Rating, extra: RateExtra) => void;
+  error: ReactNode;
 }
 
-/** Word → recall the meaning → reveal → self-rate. */
-function RecognitionCard({ card, busy, onRate }: CardProps) {
+const retrySuffix = (card: ReviewCard) => (card.isRetry ? ' · Retry' : '');
+
+/** Word → recall the meaning → "Show answer" → definition + example → rating. */
+function RecognitionCard({ card, busy, onRate, error }: CardProps) {
   const [revealed, setRevealed] = useState(false);
   const shownAt = useRef(performance.now());
   const revealedAfter = useRef(0);
@@ -62,49 +100,65 @@ function RecognitionCard({ card, busy, onRate }: CardProps) {
   };
   useHotkeys({ ' ': reveal, Enter: reveal }, !revealed);
 
+  const { word } = card;
   return (
-    <Card className="space-y-8">
-      <TermHeading word={card.word} size="xl" />
-      {!revealed ? (
-        <>
-          <p className="text-lg text-stone-500">
-            What does it mean? Say it to yourself, then check.
-          </p>
-          <Button block onClick={reveal} hint="Space">
-            Show
-          </Button>
-        </>
-      ) : (
-        <>
-          <WordDetails word={card.word} showTerm={false} />
+    <main className="flex flex-1 flex-col gap-5 px-5 pt-6 pb-8">
+      <StudyCard label={`Recall the meaning${retrySuffix(card)}`}>
+        <WordRow term={word.term} />
+        {word.partOfSpeech && <PartOfSpeech>{word.partOfSpeech}</PartOfSpeech>}
+        {revealed && (
+          <RevealSection>
+            <Definition>{word.definition}</Definition>
+            {word.examples.map((example) => (
+              <ExampleBox key={example} sentence={example} term={word.term} />
+            ))}
+          </RevealSection>
+        )}
+      </StudyCard>
+      {error}
+      <Spacer />
+      {revealed ? (
+        <div className="flex flex-col gap-2.5">
+          <p className="m-0 text-center text-sm text-muted">How well did you recall it?</p>
           <RatingBar
             disabled={busy}
+            previews={card.previews}
             onRate={(r) => onRate(r, { responseMs: revealedAfter.current })}
           />
-        </>
+        </div>
+      ) : (
+        <Button variant="dark" onClick={reveal}>
+          Show answer
+        </Button>
       )}
-    </Card>
+    </main>
   );
 }
 
-const RESULT_TEXT: Record<AnswerCheck['result'], string> = {
-  EXACT: 'Correct',
-  TYPO: 'Almost — one letter off',
-  WRONG: 'Not quite',
-};
+/** Splits a cloze text at its blank ("_____"). */
+function splitCloze(text: string): [string, string] {
+  const m = /_{3,}/.exec(text);
+  if (!m) return [text, ''];
+  return [text.slice(0, m.index), text.slice(m.index + m[0].length)];
+}
 
-/** Definition or cloze sentence → type the word → auto-check (with "I was right" override). */
-function TypeAnswerCard({ card, busy, onRate }: CardProps) {
+/** Cloze sentence (or definition) → type the word → "Check" → banner → "Continue". */
+function TypeAnswerCard({ card, busy, onRate, error }: CardProps) {
   const [answer, setAnswer] = useState('');
   const [check, setCheck] = useState<AnswerCheck | null>(null);
+  const [overridden, setOverridden] = useState(false);
   const shownAt = useRef(performance.now());
   const answeredAfter = useRef(0);
 
-  const expected = card.cloze ? [card.cloze.answer, card.word.term] : [card.word.term];
+  const { word } = card;
+  const cloze = card.format === 'CLOZE' ? card.cloze : null;
+  const expected = cloze ? [cloze.answer, word.term] : [word.term];
+  const shownAnswer = cloze?.answer ?? word.term;
+  const rating: Rating | null = check ? (overridden ? 'GOOD' : check.rating) : null;
 
-  const proceed = (overridden: boolean) => {
-    if (!check || busy) return;
-    onRate(overridden ? 'GOOD' : check.rating, {
+  const proceed = () => {
+    if (!check || !rating || busy) return;
+    onRate(rating, {
       responseMs: answeredAfter.current,
       typedAnswer: answer,
       ...(overridden ? { overridden: true } : {}),
@@ -113,70 +167,106 @@ function TypeAnswerCard({ card, busy, onRate }: CardProps) {
   // Enter checks the answer; once checked, Enter (in the field or anywhere) continues.
   const submitAnswer = (e: FormEvent) => {
     e.preventDefault();
-    if (check) return proceed(false);
+    if (check) return proceed();
     if (answer.trim() === '') return undefined;
     answeredAfter.current = Math.round(performance.now() - shownAt.current);
     setCheck(checkTypedAnswer(answer, expected));
     return undefined;
   };
-  useHotkeys({ Enter: () => proceed(false) }, check !== null);
+  useHotkeys({ Enter: proceed }, check !== null);
 
+  const next = (r: Rating) =>
+    card.previews ? ` · next in ${intervalLabel(card.previews[r])}` : ' · practice';
+
+  const [before, after] = cloze ? splitCloze(cloze.text) : ['', ''];
   return (
-    <Card className="space-y-6">
-      {card.format === 'CLOZE' && card.cloze ? (
-        <>
-          <p className="text-sm text-stone-500">Fill in the missing word</p>
-          <p className="font-serif text-2xl leading-relaxed">{card.cloze.text}</p>
-        </>
-      ) : (
-        <>
-          <p className="text-sm text-stone-500">
-            Type the word{card.word.partOfSpeech ? ` (${card.word.partOfSpeech})` : ''}
-          </p>
-          <p className="text-2xl leading-relaxed">{card.word.definition}</p>
-        </>
-      )}
-
-      <form onSubmit={submitAnswer} className="space-y-3">
-        <TextInput
-          value={answer}
-          onChange={(e) => setAnswer(e.target.value)}
-          readOnly={check !== null}
-          autoFocus
-          autoCapitalize="none"
-          autoCorrect="off"
-          autoComplete="off"
-          spellCheck={false}
-          aria-label="Your answer"
-          placeholder="Your answer"
-        />
-        {!check && (
-          <Button type="submit" block disabled={answer.trim() === ''} hint="Enter">
-            Check
-          </Button>
+    <main className="flex flex-1 flex-col gap-5 px-5 pt-6 pb-8">
+      <StudyCard label={`${cloze ? 'Type the missing word' : 'Type the word'}${retrySuffix(card)}`}>
+        {cloze ? (
+          <>
+            <p className="m-0 font-display text-2xl leading-[1.4] font-medium">
+              {before}
+              <span
+                className="inline-block min-w-24 border-b-2 border-accent text-accent"
+                aria-label={check ? undefined : 'blank'}
+              >
+                {check ? shownAnswer : ' '}
+              </span>
+              {after}
+            </p>
+            <p className="m-0 text-[15px] leading-normal text-muted">
+              Hint: {word.definition}
+              {word.partOfSpeech ? ` (${word.partOfSpeech})` : ''}
+            </p>
+          </>
+        ) : (
+          <>
+            <Definition large>{word.definition}</Definition>
+            {word.partOfSpeech && <PartOfSpeech>{word.partOfSpeech}</PartOfSpeech>}
+          </>
         )}
+      </StudyCard>
+
+      <form onSubmit={submitAnswer} className="flex flex-col gap-5" id="answer-form">
+        <Field label="Your answer" gap="gap-2">
+          {(id) => (
+            <TextInput
+              id={id}
+              value={answer}
+              onChange={(e) => setAnswer(e.target.value)}
+              readOnly={check !== null}
+              autoFocus
+              autoCapitalize="none"
+              autoCorrect="off"
+              autoComplete="off"
+              spellCheck={false}
+              placeholder="Type the word"
+              size="lg"
+            />
+          )}
+        </Field>
       </form>
 
-      {check && (
-        <div className="space-y-6">
-          <Notice
-            tone={check.result === 'EXACT' ? 'success' : check.result === 'TYPO' ? 'warn' : 'error'}
-          >
-            {RESULT_TEXT[check.result]}
-          </Notice>
-          <WordDetails word={card.word} />
-          <div className="flex flex-col gap-2 sm:flex-row-reverse">
-            <Button block disabled={busy} onClick={() => proceed(false)} hint="Enter">
-              Continue
-            </Button>
-            {check.result !== 'EXACT' && (
-              <Button block variant="secondary" disabled={busy} onClick={() => proceed(true)}>
-                I was right
-              </Button>
-            )}
-          </div>
-        </div>
+      {check && rating && (
+        <>
+          {rating === 'GOOD' && (
+            <FeedbackBanner tone="good">
+              <strong className="font-semibold">Correct</strong> · rated {RATING_LABELS.GOOD}
+              {next('GOOD')}
+            </FeedbackBanner>
+          )}
+          {rating === 'HARD' && (
+            <FeedbackBanner tone="hard">
+              <strong className="font-semibold">Almost</strong> — small typo, counted as Hard.
+              Answer: {shownAnswer}
+            </FeedbackBanner>
+          )}
+          {rating === 'AGAIN' && (
+            <FeedbackBanner
+              tone="wrong"
+              action={
+                <SmallButton tone="danger" onClick={() => setOverridden(true)} disabled={busy}>
+                  I was right
+                </SmallButton>
+              }
+            >
+              <strong className="font-semibold">Not quite</strong> — it's “{shownAnswer}”
+            </FeedbackBanner>
+          )}
+        </>
       )}
-    </Card>
+      {error}
+
+      <Spacer />
+      {check ? (
+        <Button onClick={proceed} disabled={busy}>
+          Continue
+        </Button>
+      ) : (
+        <Button variant="dark" type="submit" form="answer-form" disabled={answer.trim() === ''}>
+          Check
+        </Button>
+      )}
+    </main>
   );
 }

@@ -22,7 +22,7 @@
     "format:check": "prettier --check .",
     "db:up": "docker compose up -d db",
     "db:migrate": "npm run db:migrate -w @lexi/server",
-    "db:seed": "npm run db:seed -w @lexi/server",
+    "db:seed": "npm run db:seed -w @lexi/server --",
     "vapid": "npm run vapid -w @lexi/server"
   },
   "devDependencies": {

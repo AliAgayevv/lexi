@@ -1,6 +1,17 @@
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { X } from 'lucide-react';
+import { useId, useState, type FormEvent, type ReactNode } from 'react';
 import { WordInputSchema, type WordInput } from '@lexi/shared';
-import { Button, Field, TextArea, TextInput } from './ui';
+import {
+  Button,
+  FeedbackBanner,
+  Field,
+  FieldLabel,
+  IconButton,
+  Select,
+  TextArea,
+  TextButton,
+  TextInput,
+} from './ui';
 
 export interface WordFormValues {
   term: string;
@@ -20,6 +31,9 @@ export const emptyWordForm: WordFormValues = {
   confusableGroup: '',
 };
 
+const PARTS_OF_SPEECH = ['adjective', 'noun', 'verb', 'adverb', 'phrase'] as const;
+const MAX_EXAMPLES = 3;
+
 interface Props {
   initial?: WordFormValues;
   submitLabel: string;
@@ -27,6 +41,7 @@ interface Props {
   onSubmit: (input: WordInput) => void;
   /** Called when the term field loses focus (for the duplicate check). */
   onTermBlur?: (term: string) => void;
+  /** Rendered above the submit button (e.g. the duplicate warning). */
   children?: ReactNode;
 }
 
@@ -40,9 +55,17 @@ export function WordForm({
   children,
 }: Props) {
   const [values, setValues] = useState<WordFormValues>(initial);
+  const [showNote, setShowNote] = useState(initial.notes !== '');
   const [error, setError] = useState<string | null>(null);
+  const exampleId = useId();
   const set = <K extends keyof WordFormValues>(key: K, value: WordFormValues[K]) =>
     setValues((v) => ({ ...v, [key]: value }));
+
+  // Keep a stored part of speech that is not in the list (e.g. "phrasal verb").
+  const posOptions: readonly string[] =
+    initial.partOfSpeech && !PARTS_OF_SPEECH.some((p) => p === initial.partOfSpeech)
+      ? [...PARTS_OF_SPEECH, initial.partOfSpeech]
+      : PARTS_OF_SPEECH;
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -64,48 +87,55 @@ export function WordForm({
   };
 
   return (
-    <form onSubmit={submit} className="space-y-5" noValidate>
+    <form onSubmit={submit} className="flex flex-col gap-3.5" noValidate>
       <Field label="Word">
-        <TextInput
-          value={values.term}
-          onChange={(e) => set('term', e.target.value)}
-          onBlur={(e) => onTermBlur?.(e.target.value)}
-          autoFocus
-          autoCapitalize="none"
-          autoCorrect="off"
-          spellCheck={false}
-          placeholder="meticulous"
-        />
+        {(id) => (
+          <TextInput
+            id={id}
+            value={values.term}
+            onChange={(e) => set('term', e.target.value)}
+            onBlur={(e) => onTermBlur?.(e.target.value)}
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            placeholder="e.g. ubiquitous"
+          />
+        )}
       </Field>
-      <Field label="Definition (in English)">
-        <TextArea
-          value={values.definition}
-          onChange={(e) => set('definition', e.target.value)}
-          className="min-h-20"
-          placeholder="showing great attention to detail"
-        />
+      <Field label="Definition (English)">
+        {(id) => (
+          <TextArea
+            id={id}
+            rows={2}
+            value={values.definition}
+            onChange={(e) => set('definition', e.target.value)}
+            placeholder="e.g. present or found everywhere"
+          />
+        )}
       </Field>
-      <div className="space-y-2">
-        <span className="text-sm font-medium text-stone-600 dark:text-stone-400">
-          Example sentences
-        </span>
+
+      <div className="flex flex-col gap-1.5">
+        <FieldLabel htmlFor={`${exampleId}-0`}>Example sentence</FieldLabel>
         {values.examples.map((example, i) => (
-          <div key={i} className="flex gap-2">
+          <div key={i} className="flex items-center gap-2">
             <TextInput
+              id={`${exampleId}-${i}`}
               value={example}
-              aria-label={`Example ${i + 1}`}
+              aria-label={i === 0 ? undefined : `Example ${i + 1}`}
               onChange={(e) =>
                 set(
                   'examples',
                   values.examples.map((x, j) => (j === i ? e.target.value : x)),
                 )
               }
-              placeholder={i === 0 ? 'She kept meticulous records.' : 'Another example (optional)'}
+              placeholder={
+                i === 0 ? 'e.g. Phones are ubiquitous in daily life.' : 'Another example'
+              }
             />
+            {/* Every row gets the button once there are two, so the fields line up. */}
             {values.examples.length > 1 && (
-              <Button
-                variant="ghost"
-                aria-label={`Remove example ${i + 1}`}
+              <IconButton
+                label={`Remove example ${i + 1}`}
                 onClick={() =>
                   set(
                     'examples',
@@ -113,58 +143,77 @@ export function WordForm({
                   )
                 }
               >
-                ×
-              </Button>
+                <X size={18} strokeWidth={1.8} aria-hidden="true" />
+              </IconButton>
             )}
           </div>
         ))}
-        {values.examples.length < 3 && (
-          <Button variant="ghost" onClick={() => set('examples', [...values.examples, ''])}>
-            + Add example
-          </Button>
+        {values.examples.length < MAX_EXAMPLES && (
+          <TextButton onClick={() => set('examples', [...values.examples, ''])}>
+            + Add another example
+          </TextButton>
         )}
       </div>
-      <details
-        className="group space-y-4"
-        open={Boolean(initial.partOfSpeech || initial.notes || initial.confusableGroup)}
-      >
-        <summary className="cursor-pointer text-sm text-stone-500 select-none">
-          More (part of speech, notes, confusable group)
-        </summary>
-        <div className="mt-4 space-y-5">
-          <Field label="Part of speech">
-            <TextInput
-              value={values.partOfSpeech}
-              onChange={(e) => set('partOfSpeech', e.target.value)}
-              placeholder="adjective"
-            />
-          </Field>
-          <Field label="Notes">
+
+      {showNote ? (
+        <Field label="Note">
+          {(id) => (
             <TextArea
+              id={id}
+              rows={2}
               value={values.notes}
               onChange={(e) => set('notes', e.target.value)}
-              className="min-h-20"
+              placeholder="e.g. often in “candid feedback”"
             />
-          </Field>
-          <Field
-            label="Confusable group"
-            hint="Words with the same group are never introduced on the same day, e.g. reluctant/hesitant."
-          >
+          )}
+        </Field>
+      ) : (
+        <TextButton className="-mt-2" onClick={() => setShowNote(true)}>
+          + Add a note
+        </TextButton>
+      )}
+
+      <div className="grid grid-cols-2 gap-2.5">
+        <Field label="Part of speech">
+          {(id) => (
+            <Select
+              id={id}
+              value={values.partOfSpeech}
+              onChange={(e) => set('partOfSpeech', e.target.value)}
+            >
+              <option value="">—</option>
+              {posOptions.map((p) => (
+                <option key={p} value={p}>
+                  {p}
+                </option>
+              ))}
+            </Select>
+          )}
+        </Field>
+        <Field label="Similar-word group">
+          {(id) => (
             <TextInput
+              id={id}
               value={values.confusableGroup}
               onChange={(e) => set('confusableGroup', e.target.value)}
-              placeholder="reluctant/hesitant"
+              autoCapitalize="none"
+              placeholder="optional"
+              size="sm"
             />
-          </Field>
-        </div>
-      </details>
+          )}
+        </Field>
+      </div>
+      <p className="-mt-1 mb-0 text-[13px] leading-[1.45] text-muted">
+        Words in the same group are never introduced on the same day.
+      </p>
+
       {children}
       {error && (
-        <p role="alert" className="text-base text-red-700 dark:text-red-300">
+        <FeedbackBanner tone="wrong" alert>
           {error}
-        </p>
+        </FeedbackBanner>
       )}
-      <Button type="submit" block disabled={busy}>
+      <Button type="submit" size="md" disabled={busy}>
         {busy ? 'Saving…' : submitLabel}
       </Button>
     </form>

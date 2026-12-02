@@ -96,3 +96,21 @@ export const DuplicateCheckResponseSchema = z.object({
   ),
 });
 export type DuplicateCheckResponse = z.infer<typeof DuplicateCheckResponseSchema>;
+
+export const BulkDuplicateCheckBodySchema = z.object({
+  terms: z.array(z.string().trim().min(1).max(100)).min(1).max(500),
+});
+export type BulkDuplicateCheckBody = z.infer<typeof BulkDuplicateCheckBodySchema>;
+
+export const BulkDuplicateCheckResponseSchema = z.object({
+  /** Only the requested terms that already exist; `term` is echoed as sent. */
+  duplicates: z.array(
+    z.object({
+      term: z.string(),
+      matches: z.array(
+        z.object({ id: z.string(), term: z.string(), status: z.enum(WORD_STATUSES) }),
+      ),
+    }),
+  ),
+});
+export type BulkDuplicateCheckResponse = z.infer<typeof BulkDuplicateCheckResponseSchema>;

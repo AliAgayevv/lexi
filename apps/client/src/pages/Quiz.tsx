@@ -1,18 +1,32 @@
 import { useRef, useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { useNavigate, useParams } from 'react-router';
 import type { Rating } from '@lexi/shared';
 import { errorMessage } from '../api/http';
 import { useQuizWord, useSubmitReview } from '../api/queries';
-import { RatingBar } from '../components/RatingBar';
-import { Button, Card, Loading, Notice } from '../components/ui';
-import { TermHeading, WordDetails } from '../components/WordDetails';
+import {
+  Button,
+  Definition,
+  ExampleBox,
+  FeedbackBanner,
+  Loading,
+  RatingBar,
+  RevealSection,
+  SessionHeader,
+  Spacer,
+  StudyCard,
+  WordRow,
+} from '../components/ui';
 import { useHotkeys } from '../hooks/useHotkeys';
 
-/** The single card opened from a quiz notification: reveal → rate. Logged, not scheduled. */
+/**
+ * The single card opened from a quiz notification: reveal → rate → back to Today.
+ * The answer is logged only; it never changes the review schedule.
+ */
 export function Quiz() {
   const { wordId = '' } = useParams();
   const quiz = useQuizWord(wordId);
   const submit = useSubmitReview();
+  const navigate = useNavigate();
   const [revealed, setRevealed] = useState(false);
   const shownAt = useRef(performance.now());
   const after = useRef(0);
@@ -24,50 +38,68 @@ export function Quiz() {
   };
   useHotkeys({ ' ': reveal, Enter: reveal }, quiz.isSuccess && !revealed);
 
+  const header = <SessionHeader title="Quick quiz" compact />;
   if (quiz.isPending) return <Loading />;
-  if (quiz.isError) return <Notice tone="error">{errorMessage(quiz.error)}</Notice>;
+  if (quiz.isError) {
+    return (
+      <>
+        {header}
+        <main className="flex flex-1 flex-col gap-4 px-5 pt-4 pb-8">
+          <FeedbackBanner tone="wrong" alert>
+            {errorMessage(quiz.error)}
+          </FeedbackBanner>
+        </main>
+      </>
+    );
+  }
   const word = quiz.data.word;
 
   const rate = (rating: Rating) =>
-    submit.mutate({
-      wordId: word.id,
-      rating,
-      format: 'RECOGNITION',
-      source: 'QUIZ_NOTIFICATION',
-      responseMs: after.current,
-    });
-
-  if (submit.isSuccess) {
-    return (
-      <Card className="space-y-4 text-center">
-        <p className="font-serif text-3xl">Thanks — noted.</p>
-        <Link to="/" className="underline underline-offset-4">
-          Go to Today
-        </Link>
-      </Card>
+    submit.mutate(
+      {
+        wordId: word.id,
+        rating,
+        format: 'RECOGNITION',
+        source: 'QUIZ_NOTIFICATION',
+        responseMs: after.current,
+      },
+      { onSuccess: () => void navigate('/', { replace: true }) },
     );
-  }
 
   return (
-    <div className="space-y-4">
-      <p className="text-sm text-stone-500">Quick quiz</p>
-      <Card className="space-y-8">
-        <TermHeading word={word} size="xl" />
-        {revealed ? (
-          <>
-            <WordDetails word={word} showTerm={false} />
-            <RatingBar disabled={submit.isPending} onRate={rate} />
-          </>
-        ) : (
-          <>
-            <p className="text-lg text-stone-500">What does it mean?</p>
-            <Button block onClick={reveal} hint="Space">
-              Show
-            </Button>
-          </>
+    <>
+      {header}
+      <main className="flex flex-1 flex-col gap-4 px-5 pt-4 pb-8">
+        <StudyCard label="Recall the meaning" spacing="compact">
+          <WordRow term={word.term} size="md" />
+          {revealed && (
+            <RevealSection>
+              <Definition>{word.definition}</Definition>
+              {word.examples.slice(0, 1).map((example) => (
+                <ExampleBox key={example} sentence={example} term={word.term} />
+              ))}
+            </RevealSection>
+          )}
+        </StudyCard>
+        {submit.isError && (
+          <FeedbackBanner tone="wrong" alert>
+            {errorMessage(submit.error)}
+          </FeedbackBanner>
         )}
-      </Card>
-      {submit.isError && <Notice tone="error">{errorMessage(submit.error)}</Notice>}
-    </div>
+        <Spacer />
+        {revealed ? (
+          <div className="flex flex-col gap-2.5">
+            <RatingBar compact disabled={submit.isPending} onRate={rate} />
+            <p className="m-0 text-center text-[13px] leading-[1.45] text-muted">
+              Quiz answers are only logged — they don't change your review schedule.
+            </p>
+          </div>
+        ) : (
+          <Button variant="dark" onClick={reveal}>
+            Show answer
+          </Button>
+        )}
+      </main>
+    </>
   );
 }

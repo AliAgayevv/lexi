@@ -89,15 +89,8 @@ export function emptyCard(now: Date): CardFields {
   };
 }
 
-/** Applies one rating to a card and returns the new card. Pure: the input is not mutated. */
-export function applyRating(
-  scheduler: FsrsScheduler,
-  cardId: string,
-  card: CardFields,
-  rating: Rating,
-  now: Date,
-): CardFields {
-  const input = {
+function toSchedulerCard(cardId: string, card: CardFields): SchedulerCard {
+  return {
     cardId,
     stability: card.stability,
     difficulty: card.difficulty,
@@ -109,7 +102,45 @@ export function applyRating(
     lapses: card.lapses,
     scheduledDays: card.scheduledDays,
     learningStep: card.learningSteps,
-  } satisfies SchedulerCard;
+  };
+}
+
+const FROM_FSRS_RATING: Record<number, Rating> = {
+  [FsrsRating.Again]: 'AGAIN',
+  [FsrsRating.Hard]: 'HARD',
+  [FsrsRating.Good]: 'GOOD',
+  [FsrsRating.Easy]: 'EASY',
+};
+
+/**
+ * The due date each rating would give the card if it were rated `now` (ts-fsrs
+ * `scheduler.preview`, the successor of `repeat()`). Read-only: nothing is stored.
+ */
+export function previewRatings(
+  scheduler: FsrsScheduler,
+  cardId: string,
+  card: CardFields,
+  now: Date,
+): Record<Rating, Date> {
+  const out: Partial<Record<Rating, Date>> = {};
+  for (const item of scheduler.preview({ card: toSchedulerCard(cardId, card), now })) {
+    const rating = FROM_FSRS_RATING[item.grade];
+    if (rating) out[rating] = new Date(item.card.dueAt);
+  }
+  const { AGAIN, HARD, GOOD, EASY } = out;
+  if (!AGAIN || !HARD || !GOOD || !EASY) throw new Error('FSRS preview is missing a rating');
+  return { AGAIN, HARD, GOOD, EASY };
+}
+
+/** Applies one rating to a card and returns the new card. Pure: the input is not mutated. */
+export function applyRating(
+  scheduler: FsrsScheduler,
+  cardId: string,
+  card: CardFields,
+  rating: Rating,
+  now: Date,
+): CardFields {
+  const input = toSchedulerCard(cardId, card);
 
   const { card: next } = scheduler.review({ card: input, grade: TO_FSRS_RATING[rating], now });
 

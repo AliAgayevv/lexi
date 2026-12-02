@@ -1,4 +1,11 @@
-import { ERROR_CODES, type IntroduceBody, type ReviewCard, type TodayResponse } from '@lexi/shared';
+import {
+  ERROR_CODES,
+  type IntroduceBody,
+  type RatingPreviews,
+  type ReviewCard,
+  type SentenceWord,
+  type TodayResponse,
+} from '@lexi/shared';
 import { AppError, badRequest } from '../lib/errors.js';
 import { prisma, type Word } from '../lib/prisma.js';
 import { applyBacklogGuard } from '../domain/backlog.js';
@@ -6,9 +13,12 @@ import { buildCloze } from '../domain/cloze.js';
 import { dayToDb, localDay, startOfLocalDay, startOfNextLocalDay } from '../domain/dates.js';
 import { chooseFormat } from '../domain/format.js';
 import { pickNewWords } from '../domain/newWords.js';
+import { createScheduler, previewRatings, type FsrsScheduler } from '../domain/scheduler.js';
 import { buildReviewQueue, deriveSessionStep } from '../domain/reviewQueue.js';
 import { getSettings } from './settingsService.js';
 import { toWordCard } from './wordService.js';
+
+const schedulerPromise = createScheduler();
 
 /** How far into the queue to look when confusable groups force skips. */
 const QUEUE_LOOKAHEAD_FACTOR = 5;
@@ -75,10 +85,33 @@ async function getOrCreateSession(ctx: DayContext) {
   });
 }
 
-function toReviewCard(word: Word, isRetry: boolean): ReviewCard {
+/** Read-only preview of each rating's due date (shown under the rating buttons). */
+function toPreviews(scheduler: FsrsScheduler, word: Word, now: Date): RatingPreviews {
+  const p = previewRatings(scheduler, word.id, word, now);
+  return {
+    AGAIN: p.AGAIN.toISOString(),
+    HARD: p.HARD.toISOString(),
+    GOOD: p.GOOD.toISOString(),
+    EASY: p.EASY.toISOString(),
+  };
+}
+
+function toReviewCard(
+  scheduler: FsrsScheduler,
+  word: Word,
+  isRetry: boolean,
+  now: Date,
+): ReviewCard {
   const cloze = buildCloze(word.examples, word.term);
   const format = chooseFormat(word, cloze !== null);
-  return { word: toWordCard(word), format, cloze: format === 'CLOZE' ? cloze : null, isRetry };
+  return {
+    word: toWordCard(word),
+    format,
+    cloze: format === 'CLOZE' ? cloze : null,
+    isRetry,
+    // A retry already had today's (scheduling) rating, so rating it again is practice.
+    previews: isRetry ? null : toPreviews(scheduler, word, now),
+  };
 }
 
 function byIdOrder(words: readonly Word[], ids: readonly string[]): Word[] {
@@ -110,9 +143,8 @@ export async function getToday(now = new Date()): Promise<TodayResponse> {
   const sentenceWords = await prisma.word.findMany({
     where: { id: { in: session.sentenceWordIds }, status: { not: 'QUEUED' } },
   });
-  const sentencePending = byIdOrder(sentenceWords, session.sentenceWordIds).filter(
-    (w) => !sentenceDoneIds.has(w.id),
-  );
+  const sentenceOrdered = byIdOrder(sentenceWords, session.sentenceWordIds);
+  const sentencePending = sentenceOrdered.filter((w) => !sentenceDoneIds.has(w.id));
   const sentencesDone = sentenceWords.length - sentencePending.length;
 
   // Review step.
@@ -164,13 +196,14 @@ export async function getToday(now = new Date()): Promise<TodayResponse> {
     });
   }
 
+  const scheduler = await schedulerPromise;
   let reviews: ReviewCard[] = [];
   if (effectiveStep === 'REVIEWS') {
     const words = await prisma.word.findMany({ where: { id: { in: queue.map((q) => q.wordId) } } });
     const map = new Map(words.map((w) => [w.id, w]));
     reviews = queue.flatMap((item) => {
       const w = map.get(item.wordId);
-      return w ? [toReviewCard(w, item.isRetry)] : [];
+      return w ? [toReviewCard(scheduler, w, item.isRetry, now)] : [];
     });
   }
 
@@ -187,7 +220,17 @@ export async function getToday(now = new Date()): Promise<TodayResponse> {
     },
     backlogNotice: session.backlogReason,
     reviews,
-    sentenceWords: effectiveStep === 'SENTENCES' ? sentencePending.map(toWordCard) : [],
+    sentenceWords:
+      effectiveStep === 'SENTENCES'
+        ? sentenceOrdered.map((w): SentenceWord => {
+            const doneToday = sentenceDoneIds.has(w.id);
+            return {
+              ...toWordCard(w),
+              doneToday,
+              previews: doneToday ? null : toPreviews(scheduler, w, now),
+            };
+          })
+        : [],
     newWords: effectiveStep === 'NEW_WORDS' ? pickedWords.map(toWordCard) : [],
     queueSize,
   };

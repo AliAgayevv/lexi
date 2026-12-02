@@ -1,50 +1,176 @@
+import { Bell, SlidersHorizontal } from 'lucide-react';
+import { Link } from 'react-router';
+import type { SessionStep, TodayResponse } from '@lexi/shared';
 import { errorMessage } from '../../api/http';
-import { useToday } from '../../api/queries';
-import { ProgressLine } from '../../components/ProgressLine';
-import { Stepper } from '../../components/Stepper';
-import { Button, Loading, Notice } from '../../components/ui';
-import { DoneStep } from './DoneStep';
-import { NewWordsStep } from './NewWordsStep';
-import { ReviewStep } from './ReviewStep';
-import { SentenceStep } from './SentenceStep';
+import { useSettings, useToday } from '../../api/queries';
+import {
+  Button,
+  ButtonLink,
+  FeedbackBanner,
+  IconLink,
+  Loading,
+  PageTitle,
+  ProgressBar,
+  StepperItem,
+  type StepState,
+} from '../../components/ui';
+import { longDate, nextQuizTime, plural } from '../../lib/format';
 
-/** Reviews → Sentences → New words → Done. The server decides the current step. */
+const STEPS = ['REVIEWS', 'SENTENCES', 'NEW_WORDS'] as const;
+
+/** Today overview: progress, the three steps, and the button into the session. */
 export function TodayPage() {
   const today = useToday();
 
   if (today.isPending) return <Loading />;
   if (today.isError) {
     return (
-      <div className="space-y-4">
-        <Notice tone="error">{errorMessage(today.error)}</Notice>
+      <main className="flex flex-1 flex-col gap-4 px-5 pt-6 pb-5">
+        <PageTitle large>Today</PageTitle>
+        <FeedbackBanner tone="wrong" alert>
+          {errorMessage(today.error)}
+        </FeedbackBanner>
         <Button variant="secondary" onClick={() => void today.refetch()}>
           Try again
         </Button>
-      </div>
+      </main>
     );
   }
+  return <Overview data={today.data} />;
+}
 
-  const data = today.data;
+function Overview({ data }: { data: TodayResponse }) {
+  const p = data.progress;
+  const reviews = p.reviewsDone + p.reviewsLeft;
+  const sentences = p.sentencesDone + p.sentencesLeft;
+  const fresh = p.newDone + p.newLeft;
+  const total = reviews + sentences + fresh;
+  const done = p.reviewsDone + p.sentencesDone + p.newDone;
+  const isDone = data.step === 'DONE';
+
   return (
-    <div className="space-y-6">
-      <div className="space-y-2">
-        <Stepper step={data.step} />
-        <ProgressLine progress={data.progress} />
-      </div>
-      {data.backlogNotice && data.step !== 'DONE' && (
-        <Notice tone="warn">{data.backlogNotice}</Notice>
+    <main className="flex flex-1 flex-col gap-5 px-5 pt-6 pb-5">
+      <header className="flex items-start justify-between">
+        <div className="flex flex-col gap-1">
+          <span className="text-[13px] text-muted">{longDate(data.day)}</span>
+          <PageTitle large>Today</PageTitle>
+        </div>
+        <IconLink to="/settings" label="Settings" bordered>
+          <SlidersHorizontal size={20} strokeWidth={1.8} aria-hidden="true" />
+        </IconLink>
+      </header>
+
+      <section className="flex flex-col gap-2">
+        <p className="m-0 text-[15px] text-text-2">
+          {plural(reviews, 'review')} · {plural(sentences, 'sentence')} · {fresh} new
+        </p>
+        <ProgressBar thick value={total === 0 ? 1 : done / total} label="Today's progress" />
+      </section>
+
+      <ol className="m-0 flex list-none flex-col gap-3 p-0" aria-label="Today's steps">
+        <StepperItem
+          number={1}
+          title="Reviews"
+          subtitle="Recall, type and fill the gap"
+          state={stepState(data.step, 'REVIEWS')}
+          count={countLabel(data.step, 'REVIEWS', `${p.reviewsLeft} due`)}
+        />
+        <StepperItem
+          number={2}
+          title="Sentences"
+          subtitle="Use yesterday's words, get AI feedback"
+          state={stepState(data.step, 'SENTENCES')}
+          count={countLabel(data.step, 'SENTENCES', plural(p.sentencesLeft, 'word'))}
+        />
+        <StepperItem
+          number={3}
+          title="New words"
+          subtitle={`${p.newLeft} from your queue of ${data.queueSize}`}
+          state={stepState(data.step, 'NEW_WORDS')}
+          count={countLabel(data.step, 'NEW_WORDS', `${p.newLeft} new`)}
+        />
+      </ol>
+
+      {data.backlogNotice && !isDone && (
+        <FeedbackBanner tone="hard">{data.backlogNotice}</FeedbackBanner>
       )}
 
-      {data.step === 'REVIEWS' && <ReviewStep cards={data.reviews} />}
-      {data.step === 'SENTENCES' && <SentenceStep words={data.sentenceWords} />}
-      {data.step === 'NEW_WORDS' && (
-        <NewWordsStep
-          key={data.newWords.map((w) => w.id).join()}
-          day={data.day}
-          words={data.newWords}
-        />
+      {isDone ? (
+        <DoneCard data={data} />
+      ) : (
+        <ButtonLink to="/session">{startLabel(data)}</ButtonLink>
       )}
-      {data.step === 'DONE' && <DoneStep today={data} />}
+
+      <NextQuiz />
+    </main>
+  );
+}
+
+function stepState(current: SessionStep, step: (typeof STEPS)[number]): StepState {
+  if (current === 'DONE') return 'done';
+  const a = STEPS.indexOf(current);
+  const b = STEPS.indexOf(step);
+  return b < a ? 'done' : b === a ? 'current' : 'pending';
+}
+
+function countLabel(current: SessionStep, step: (typeof STEPS)[number], open: string): string {
+  return stepState(current, step) === 'done' ? 'Done' : open;
+}
+
+function startLabel(data: TodayResponse): string {
+  const p = data.progress;
+  switch (data.step) {
+    case 'REVIEWS':
+      return p.reviewsDone > 0 ? 'Continue reviews' : 'Start reviews';
+    case 'SENTENCES':
+      return p.sentencesDone > 0 ? 'Continue sentences' : 'Start sentences';
+    default:
+      return 'Start new words';
+  }
+}
+
+function DoneCard({ data }: { data: TodayResponse }) {
+  const p = data.progress;
+  return (
+    <section className="flex flex-col gap-2 rounded-2xl border border-border bg-surface p-5 text-center">
+      <h2 className="m-0 font-display text-2xl font-semibold tracking-[-0.02em]">
+        Done for today.
+      </h2>
+      <p className="m-0 text-[15px] text-text-2">
+        {plural(p.reviewsDone, 'review')} · {plural(p.sentencesDone, 'sentence')} ·{' '}
+        {plural(p.newDone, 'new word')}
+      </p>
+      <p className="m-0 text-sm text-muted">Your words will come back when they are due.</p>
+      {data.queueSize < 6 && (
+        <p className="m-0 text-sm text-text-2">
+          Only {plural(data.queueSize, 'word')} left in your queue.{' '}
+          <Link to="/add" className="font-semibold text-accent hover:text-accent-hover">
+            Add words
+          </Link>
+        </p>
+      )}
+    </section>
+  );
+}
+
+/** "Next quick quiz at 15:00" — only when push is configured on the server. */
+function NextQuiz() {
+  const settings = useSettings();
+  if (!settings.data?.vapidPublicKey) return null;
+  const s = settings.data.settings;
+  const quiet =
+    s.quietHoursStart && s.quietHoursEnd
+      ? { start: s.quietHoursStart, end: s.quietHoursEnd }
+      : null;
+  const next = nextQuizTime(s.quizTimes, quiet, s.timezone);
+  if (!next) return null;
+  return (
+    <div className="flex items-center gap-2.5 rounded-xl border border-border bg-surface px-3.5 py-3 text-sm text-text-2">
+      <Bell size={18} strokeWidth={1.8} className="shrink-0 text-muted" aria-hidden="true" />
+      <span>
+        Next quick quiz {next.tomorrow ? 'tomorrow ' : ''}at{' '}
+        <strong className="font-semibold">{next.time}</strong>
+      </span>
     </div>
   );
 }

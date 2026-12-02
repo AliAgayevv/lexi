@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lexi — Word list</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#3538CD}a:hover{color:#2D31A6}
+input::placeholder{color:#667085}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #F7F8FA; font-family: Inter, system-ui, sans-serif; color: #101828; display: flex; flex-direction: column">
+  <main style="flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 14px; padding: 24px 20px 16px">
+    <header style="display: flex; align-items: baseline; justify-content: space-between">
+      <h1 style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 30px; font-weight: 600; letter-spacing: -0.02em">Words</h1>
+      <span style="font-size: 13px; color: #475467">128 total</span>
+    </header>
+
+    <div style="position: relative">
+      <label for="search" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Search words</label>
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#475467" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" style="position: absolute; left: 14px; top: 14px"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
+      <input id="search" type="search" placeholder="Search words or definitions" style="width: 100%; height: 46px; box-sizing: border-box; padding: 0 14px 0 42px; border-radius: 12px; border: 1.5px solid #D0D5DD; background: #FFFFFF; font-family: inherit; font-size: 16px">
+    </div>
+
+    <div role="group" aria-label="Filter by status" style="display: flex; gap: 6px">
+      <sc-for list="{{ filters }}" as="f" hint-placeholder-count="4">
+        <button onClick="{{ f.pick }}" aria-pressed="{{ f.pressed }}" style="min-height: 36px; padding: 0 12px; border-radius: 999px; border: 1px solid {{ f.border }}; background: {{ f.bg }}; color: {{ f.fg }}; font-family: inherit; font-size: 13px; font-weight: 600; cursor: pointer">{{ f.label }}</button>
+      </sc-for>
+    </div>
+
+    <ul style="list-style: none; margin: 0; padding: 0; background: #FFFFFF; border: 1px solid #E4E7EC; border-radius: 16px; overflow: hidden">
+      <sc-for list="{{ rows }}" as="w" hint-placeholder-count="6">
+        <li style="display: flex; align-items: center; gap: 12px; min-height: 63px; box-sizing: border-box; padding: 10px 16px; border-top: {{ w.divider }}">
+          <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+            <span style="font-size: 16px; font-weight: 600">{{ w.term }}</span>
+            <span style="font-size: 13px; color: #475467; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{ w.def }}</span>
+          </div>
+          <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 4px">
+            <span style="padding: 2px 8px; border-radius: 999px; background: {{ w.pillBg }}; color: {{ w.pillFg }}; font-size: 12px; font-weight: 600">{{ w.status }}</span>
+            <span style="font-size: 12px; color: #475467">{{ w.due }}</span>
+          </div>
+        </li>
+      </sc-for>
+    </ul>
+
+    <div style="flex: 1"></div>
+
+    <section aria-label="AI usage" style="display: flex; align-items: center; justify-content: space-between; padding: 14px 16px; background: #FFFFFF; border: 1px solid #E4E7EC; border-radius: 14px">
+      <div style="display: flex; flex-direction: column; gap: 2px">
+        <span style="font-size: 13px; font-weight: 600; color: #344054">AI feedback · December</span>
+        <span style="font-size: 13px; color: #475467">38 checks · 34.6k tokens · Haiku 5.5</span>
+      </div>
+      <span style="font-family: 'Space Grotesk', Inter, sans-serif; font-size: 20px; font-weight: 600">≈ $0.01</span>
+    </section>
+  </main>
+
+  <nav aria-label="Main" style="display: flex; background: #FFFFFF; border-top: 1px solid #E4E7EC; padding: 8px 8px 24px">
+    <a href="Main.dc.html" style="flex: 1; min-height: 48px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 12px; color: #475467; text-decoration: none">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"></rect><path d="M3 10h18M8 3v4M16 3v4"></path></svg>Today</a>
+    <a href="AddWord.dc.html" style="flex: 1; min-height: 48px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 12px; color: #475467; text-decoration: none">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>Add</a>
+    <a href="Words.dc.html" aria-current="page" style="flex: 1; min-height: 48px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 12px; font-weight: 600; color: #3538CD; text-decoration: none">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"></path></svg>Words</a>
+  </nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { filter: 'all' };
+  }
+  renderVals() {
+    const words = [
+      { term: 'meticulous', def: 'very careful and precise', s: 'learning', due: 'Due today' },
+      { term: 'candid', def: 'truthful and straightforward', s: 'learning', due: 'Tomorrow' },
+      { term: 'reluctant', def: 'unwilling and hesitant', s: 'learning', due: 'In 3 days' },
+      { term: 'mitigate', def: 'to make less severe or harmful', s: 'learning', due: 'In 7 days' },
+      { term: 'resilient', def: 'able to recover quickly', s: 'learned', due: 'In 24 days' },
+      { term: 'ambiguous', def: 'open to more than one meaning', s: 'learned', due: 'In 41 days' },
+      { term: 'ubiquitous', def: 'present or found everywhere', s: 'queued', due: 'In queue' },
+      { term: 'frugal', def: 'careful with money', s: 'queued', due: 'In queue' }
+    ];
+    const pill = {
+      learning: { status: 'Learning', pillBg: '#EEF0FF', pillFg: '#3538CD' },
+      learned: { status: 'Learned', pillBg: '#ECFDF3', pillFg: '#067647' },
+      queued: { status: 'Queued', pillBg: '#F2F4F7', pillFg: '#344054' }
+    };
+    const f = this.state.filter;
+    const shown = words.filter((w) => f === 'all' || w.s === f).slice(0, 6);
+    const defs = [
+      { id: 'all', label: 'All' },
+      { id: 'learning', label: 'Learning' },
+      { id: 'learned', label: 'Learned' },
+      { id: 'queued', label: 'Queued' }
+    ];
+    return {
+      filters: defs.map((d) => {
+        const on = d.id === f;
+        return {
+          label: d.label,
+          pressed: on ? 'true' : 'false',
+          bg: on ? '#101828' : '#FFFFFF',
+          fg: on ? '#FFFFFF' : '#344054',
+          border: on ? '#101828' : '#D0D5DD',
+          pick: () => this.setState({ filter: d.id })
+        };
+      }),
+      rows: shown.map((w, i) => Object.assign({}, w, pill[w.s], { divider: i === 0 ? 'none' : '1px solid #E4E7EC' }))
+    };
+  }
+}
+</script>
+</body>
+</html>

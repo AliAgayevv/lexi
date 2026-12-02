@@ -3,20 +3,41 @@ import { useNavigate } from 'react-router';
 import type { Settings as SettingsValues } from '@lexi/shared';
 import { errorMessage } from '../api/http';
 import { useLogout, useSettings, useUpdateSettings } from '../api/queries';
-import { Button, Field, Loading, Notice, PageTitle, TextInput } from '../components/ui';
+import {
+  Button,
+  FeedbackBanner,
+  Field,
+  Loading,
+  Panel,
+  SessionHeader,
+  TextInput,
+} from '../components/ui';
 import { disablePush, enablePush, getPushState, type PushState } from '../lib/push';
 
 export function Settings() {
   const settings = useSettings();
-  if (settings.isPending) return <Loading />;
-  if (settings.isError) return <Notice tone="error">{errorMessage(settings.error)}</Notice>;
   return (
-    <div className="space-y-10">
-      <PageTitle>Settings</PageTitle>
-      <SettingsForm initial={settings.data.settings} aiConfigured={settings.data.aiConfigured} />
-      <PushSection vapidPublicKey={settings.data.vapidPublicKey} />
-      <AccountSection />
-    </div>
+    <>
+      <SessionHeader title="Settings" />
+      <main className="flex flex-1 flex-col gap-6 px-5 pt-5 pb-8">
+        {settings.isPending ? (
+          <Loading />
+        ) : settings.isError ? (
+          <FeedbackBanner tone="wrong" alert>
+            {errorMessage(settings.error)}
+          </FeedbackBanner>
+        ) : (
+          <>
+            <SettingsForm
+              initial={settings.data.settings}
+              aiConfigured={settings.data.aiConfigured}
+            />
+            <PushSection vapidPublicKey={settings.data.vapidPublicKey} />
+            <AccountSection />
+          </>
+        )}
+      </main>
+    </>
   );
 }
 
@@ -55,39 +76,62 @@ function SettingsForm({
   };
 
   return (
-    <form onSubmit={submit} className="space-y-5">
+    <form onSubmit={submit} className="flex flex-col gap-3.5">
       <Field label="New words per day">
-        <TextInput
-          type="number"
-          inputMode="numeric"
-          min={0}
-          max={30}
-          value={values.newWordsPerDay}
-          onChange={set('newWordsPerDay')}
-        />
+        {(id) => (
+          <TextInput
+            id={id}
+            type="number"
+            inputMode="numeric"
+            min={0}
+            max={30}
+            value={values.newWordsPerDay}
+            onChange={set('newWordsPerDay')}
+          />
+        )}
       </Field>
       <Field label="Quiz notification times" hint="24-hour times, separated by commas.">
-        <TextInput
-          value={values.quizTimes}
-          onChange={set('quizTimes')}
-          placeholder="11:00, 15:00, 19:00"
-        />
+        {(id) => (
+          <TextInput
+            id={id}
+            value={values.quizTimes}
+            onChange={set('quizTimes')}
+            placeholder="11:00, 15:00, 19:00"
+          />
+        )}
       </Field>
-      <div className="grid grid-cols-2 gap-4">
+      <div className="grid grid-cols-2 gap-2.5">
         <Field label="Quiet hours from">
-          <TextInput type="time" value={values.quietHoursStart} onChange={set('quietHoursStart')} />
+          {(id) => (
+            <TextInput
+              id={id}
+              type="time"
+              value={values.quietHoursStart}
+              onChange={set('quietHoursStart')}
+            />
+          )}
         </Field>
         <Field label="until">
-          <TextInput type="time" value={values.quietHoursEnd} onChange={set('quietHoursEnd')} />
+          {(id) => (
+            <TextInput
+              id={id}
+              type="time"
+              value={values.quietHoursEnd}
+              onChange={set('quietHoursEnd')}
+            />
+          )}
         </Field>
       </div>
       <Field label="Timezone" hint="IANA name, e.g. Asia/Baku or Europe/London.">
-        <TextInput
-          value={values.timezone}
-          onChange={set('timezone')}
-          autoCapitalize="none"
-          spellCheck={false}
-        />
+        {(id) => (
+          <TextInput
+            id={id}
+            value={values.timezone}
+            onChange={set('timezone')}
+            autoCapitalize="none"
+            spellCheck={false}
+          />
+        )}
       </Field>
       <Field
         label="Daily AI feedback limit"
@@ -97,20 +141,27 @@ function SettingsForm({
             : 'AI feedback is off: no API key on the server. You will rate your sentences yourself.'
         }
       >
-        <TextInput
-          type="number"
-          inputMode="numeric"
-          min={0}
-          max={1000}
-          value={values.dailyAiCallLimit}
-          onChange={set('dailyAiCallLimit')}
-        />
+        {(id) => (
+          <TextInput
+            id={id}
+            type="number"
+            inputMode="numeric"
+            min={0}
+            max={1000}
+            value={values.dailyAiCallLimit}
+            onChange={set('dailyAiCallLimit')}
+          />
+        )}
       </Field>
-      <Button type="submit" block disabled={update.isPending}>
+      <Button type="submit" size="md" disabled={update.isPending}>
         {update.isPending ? 'Saving…' : 'Save settings'}
       </Button>
-      {update.isSuccess && <Notice tone="success">Saved.</Notice>}
-      {update.isError && <Notice tone="error">{errorMessage(update.error)}</Notice>}
+      {update.isSuccess && <FeedbackBanner tone="good">Saved.</FeedbackBanner>}
+      {update.isError && (
+        <FeedbackBanner tone="wrong" alert>
+          {errorMessage(update.error)}
+        </FeedbackBanner>
+      )}
     </form>
   );
 }
@@ -150,19 +201,21 @@ function PushSection({ vapidPublicKey }: { vapidPublicKey: string | null }) {
   };
 
   return (
-    <section className="space-y-3">
-      <h2 className="text-lg font-semibold">Quiz notifications</h2>
+    <Panel className="flex flex-col gap-3">
+      <h2 className="m-0 text-base font-semibold">Quiz notifications</h2>
       {state === null ? (
-        <p className="text-stone-500">Checking…</p>
+        <p className="m-0 text-sm text-muted">Checking…</p>
       ) : !vapidPublicKey ? (
-        <Notice>Push is not configured on the server (VAPID keys missing).</Notice>
+        <FeedbackBanner tone="info">
+          Push is not configured on the server (VAPID keys missing).
+        </FeedbackBanner>
       ) : (
         <>
-          <p className="text-base text-stone-600 dark:text-stone-400">{PUSH_TEXT[state]}</p>
+          <p className="m-0 text-sm leading-normal text-text-2">{PUSH_TEXT[state]}</p>
           {(state === 'on' || state === 'off') && (
             <Button
               variant={state === 'on' ? 'secondary' : 'primary'}
-              block
+              size="md"
               disabled={busy}
               onClick={() => void toggle()}
             >
@@ -171,8 +224,12 @@ function PushSection({ vapidPublicKey }: { vapidPublicKey: string | null }) {
           )}
         </>
       )}
-      {error && <Notice tone="error">{error}</Notice>}
-    </section>
+      {error && (
+        <FeedbackBanner tone="wrong" alert>
+          {error}
+        </FeedbackBanner>
+      )}
+    </Panel>
   );
 }
 
@@ -180,9 +237,11 @@ function AccountSection() {
   const logout = useLogout();
   const navigate = useNavigate();
   return (
-    <section className="space-y-3 border-t border-stone-200 pt-6 dark:border-stone-800">
+    <section className="flex flex-col border-t border-border pt-5">
       <Button
-        variant="ghost"
+        variant="secondary"
+        size="md"
+        disabled={logout.isPending}
         onClick={() => logout.mutate(undefined, { onSuccess: () => void navigate('/login') })}
       >
         Sign out

@@ -4,3 +4,8 @@ coverage
 apps/server/src/generated
 apps/server/prisma/migrations
 package-lock.json
+# Design source files, kept exactly as delivered
+docs/design
+# Playwright output
+apps/client/screenshots
+apps/client/test-results

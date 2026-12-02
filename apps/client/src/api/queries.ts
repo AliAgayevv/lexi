@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   BulkCreateResponseSchema,
+  BulkDuplicateCheckResponseSchema,
   DuplicateCheckResponseSchema,
   MeResponseSchema,
   QuizResponseSchema,
@@ -138,6 +139,14 @@ export function useWord(id: string) {
 
 export function checkDuplicates(term: string) {
   return api(DuplicateCheckResponseSchema, `/api/words/check?term=${encodeURIComponent(term)}`);
+}
+
+/** Which of these terms already exist; used to flag duplicates before a bulk add. */
+export function checkBulkDuplicates(terms: string[]) {
+  return api(BulkDuplicateCheckResponseSchema, '/api/words/check-bulk', {
+    method: 'POST',
+    body: { terms },
+  });
 }
 
 function useInvalidateWords() {

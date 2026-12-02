@@ -18,7 +18,8 @@ later and it continues where you left off.
    judges every word (`CORRECT` / `MINOR_ISSUES` / `INCORRECT`), and that verdict
    becomes the FSRS rating (`GOOD` / `HARD` / `AGAIN`). The overall verdict is only
    shown to you. If AI is off, over its limit or failing, you rate yourself.
-3. **New words**: study a few words from the queue, then do a quick recall round.
+3. **New words**: study a few words from the queue, then do a quick recall round
+   (**Knew it** / **Not yet**; a "Not yet" word comes back at the end of the round).
    Words in the same _confusable group_ (e.g. `affect/effect`) are never introduced
    on the same day.
 4. **Done**.
@@ -35,6 +36,14 @@ A word becomes **Learned** after correct recall on at least 3 different days.
 | Quiz notification answers are logged only: they do not update FSRS and do not count toward Learned.                                           | They are a nudge, not a scheduled review.                                          |
 | Typed answers: words of 4 letters or fewer must be exact. For 5+ letters, one typo (Levenshtein ≤ 1) is accepted as `HARD` instead of `GOOD`. | Short words have no room for typos.                                                |
 | Backlog guard: more than 50 due → at most 3 new words; more than 100 due → no new words.                                                      | Clear the backlog first.                                                           |
+
+Rating buttons show when the card would come back for each rating. The server computes
+this with ts-fsrs `scheduler.preview()` (the non-deprecated form of `repeat()`) from the
+same card state `applyRating` uses, and sends it as `previews` on each review card and
+sentence word. A card that already had its first rating today gets `previews: null`, and
+the app labels further ratings as practice ("doesn't change your schedule"). A sentence
+rewrite after feedback is practice too: it uses an AI call (it counts toward the daily
+limit) but does not change FSRS.
 
 The scheduler is `ts-fsrs` using **FSRS-6** with `enable_short_term: false` and fuzz.
 FSRS-6 is used on purpose: ts-fsrs 6 defaults to FSRS-7, which schedules fractional
@@ -136,6 +145,14 @@ changed in the app (**Settings**) and stored in the database.
 - Token usage is stored per attempt. The Words page shows this month's calls, tokens
   and estimated cost, plus today's count against the daily limit.
 
+## API additions for the UI (read-only)
+
+| Endpoint / field                                   | What it gives                                                                                                                          |
+| -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/session/today` → `reviews[].previews`    | Due date per rating (`AGAIN`/`HARD`/`GOOD`/`EASY`), or `null` for a same-day retry                                                     |
+| `GET /api/session/today` → `sentenceWords[]`       | All of today's sentence words; `doneToday` is true once the word has a `SENTENCE_TASK` log today; `previews` is `null` once done       |
+| `POST /api/words/check-bulk` `{ terms: string[] }` | `{ duplicates: [{ term, matches: [{ id, term, status }] }] }`, case-insensitive. Bulk paste flags duplicates before anything is saved. |
+
 ## Quiz notifications (Web Push)
 
 ```bash
@@ -198,6 +215,26 @@ cached for a year. A new deploy is picked up by the service worker on the next l
 | `npm run db:studio -w @lexi/server`           | Prisma Studio                                       |
 | `npm run vapid`                               | New VAPID key pair                                  |
 | `node apps/client/scripts/generate-icons.mjs` | Regenerate PWA icons (no dependencies)              |
+| `npm run screenshots -w @lexi/client`         | Playwright: 390×844 shots of every screen           |
+
+## Design
+
+The UI follows `docs/design/DESIGN.md` (tokens, type, components) and the screen
+mockups in `docs/design/screens/*.dc.html`. Tokens live in `apps/client/src/index.css`
+(`@theme`), shared components in `apps/client/src/components/ui/`. Fonts (Inter,
+Space Grotesk) are self-hosted through Fontsource.
+
+For a visual check against the mockups:
+
+```bash
+npx playwright install chromium          # once
+npm run screenshots -w @lexi/client      # → apps/client/screenshots/*.png (git-ignored)
+```
+
+The run starts Vite on port 5199, mocks every `/api` call with the typed fixtures in
+`apps/client/e2e/fixtures.ts` (no server or database needed) and freezes the clock at
+the mockups' date. Playwright is a dev dependency only and does not download browsers
+on `npm ci`.
 
 ## Data model (short)
 
@@ -225,7 +262,9 @@ apps/server/src/services   database work; one transaction per review
 apps/server/src/routes     Express routers (zod-validated in and out)
 apps/server/src/ai         provider interface, prompts, Anthropic implementation
 apps/server/src/jobs       quiz cron
-apps/client/src/pages      Today (steps), Add, Words, Edit, Quiz, Settings, Login
+apps/client/src/pages      Today + /session (steps), Add, Words, Edit, Quiz, Settings, Login
+apps/client/src/components/ui   design-system components (buttons, cards, rating bar, …)
+apps/client/e2e            Playwright screenshot run (mocked API)
 apps/client/src/sw.ts      service worker: precache, SPA navigation, push
 packages/shared/src        schemas, enums, answer check, bulk parser
 ```

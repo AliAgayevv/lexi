@@ -1,51 +1,74 @@
-import { useDeferredValue, useState, type ReactNode } from 'react';
-import { Link } from 'react-router';
-import { WORD_STATUSES, type WordDto, type WordStatus } from '@lexi/shared';
+import { Search } from 'lucide-react';
+import { useDeferredValue, useId, useState } from 'react';
+import { Link, useNavigate } from 'react-router';
+import type { WordDto, WordStatus } from '@lexi/shared';
 import { errorMessage } from '../api/http';
 import { useDeleteWord, useRequeueWord, useUsage, useWords } from '../api/queries';
-import { SpeakButton } from '../components/SpeakButton';
-import { Button, Loading, Notice, PageTitle, TextInput, cx } from '../components/ui';
-import { formatNumber, formatUsd, plural, relativeDue } from '../lib/format';
+import {
+  Definition,
+  ExampleBox,
+  FeedbackBanner,
+  FilterChip,
+  Loading,
+  PageHeader,
+  SmallButton,
+  Spacer,
+  SpeakerButton,
+  StatusPill,
+  cx,
+} from '../components/ui';
+import { compactNumber, costLabel, dueLabel, modelLabel, monthName, plural } from '../lib/format';
 
-const STATUS_LABEL: Record<WordStatus, string> = {
-  QUEUED: 'Queued',
-  LEARNING: 'Learning',
-  LEARNED: 'Learned',
-};
+const FILTERS: { label: string; status: WordStatus | undefined }[] = [
+  { label: 'All', status: undefined },
+  { label: 'Learning', status: 'LEARNING' },
+  { label: 'Learned', status: 'LEARNED' },
+  { label: 'Queued', status: 'QUEUED' },
+];
 
 export function WordList() {
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState<WordStatus | undefined>(undefined);
+  const searchId = useId();
   const q = useDeferredValue(search.trim());
   const words = useWords({ ...(q ? { q } : {}), ...(status ? { status } : {}) });
   const counts = words.data?.counts;
 
   return (
-    <div className="space-y-6">
-      <PageTitle
-        aside={counts ? `${counts.queued + counts.learning + counts.learned} words` : null}
-      >
-        Words
-      </PageTitle>
-      <TextInput
-        type="search"
-        value={search}
-        onChange={(e) => setSearch(e.target.value)}
-        placeholder="Search"
-        aria-label="Search words"
+    <main className="flex min-h-0 flex-1 flex-col gap-3.5 px-5 pt-6 pb-4">
+      <PageHeader
+        title="Words"
+        meta={counts ? `${counts.queued + counts.learning + counts.learned} total` : undefined}
       />
-      <div className="flex flex-wrap gap-2 text-sm">
-        <FilterChip active={status === undefined} onClick={() => setStatus(undefined)}>
-          All
-        </FilterChip>
-        {WORD_STATUSES.map((s) => (
-          <FilterChip key={s} active={status === s} onClick={() => setStatus(s)}>
-            {STATUS_LABEL[s]}{' '}
-            {counts && (
-              <span className="opacity-60">
-                {counts[s.toLowerCase() as 'queued' | 'learning' | 'learned']}
-              </span>
-            )}
+
+      <div className="relative">
+        <label htmlFor={searchId} className="sr-only">
+          Search words
+        </label>
+        <Search
+          size={18}
+          strokeWidth={1.8}
+          className="pointer-events-none absolute top-3.5 left-3.5 text-muted"
+          aria-hidden="true"
+        />
+        <input
+          id={searchId}
+          type="search"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Search words or definitions"
+          className="h-[46px] w-full rounded-xl border-[1.5px] border-border-input bg-surface pr-3.5 pl-[42px] text-base text-ink focus:border-accent focus:ring-[3px] focus:ring-accent/15 focus:outline-none"
+        />
+      </div>
+
+      <div role="group" aria-label="Filter by status" className="flex gap-1.5">
+        {FILTERS.map((f) => (
+          <FilterChip
+            key={f.label}
+            pressed={status === f.status}
+            onClick={() => setStatus(f.status)}
+          >
+            {f.label}
           </FilterChip>
         ))}
       </div>
@@ -53,131 +76,106 @@ export function WordList() {
       {words.isPending ? (
         <Loading />
       ) : words.isError ? (
-        <Notice tone="error">{errorMessage(words.error)}</Notice>
+        <FeedbackBanner tone="wrong" alert>
+          {errorMessage(words.error)}
+        </FeedbackBanner>
       ) : words.data.words.length === 0 ? (
-        <p className="py-10 text-center text-stone-500">
+        <p className="m-0 py-10 text-center text-[15px] text-muted">
           No words here yet.{' '}
-          <Link to="/add" className="underline underline-offset-4">
+          <Link to="/add" className="font-semibold text-accent hover:text-accent-hover">
             Add some
           </Link>
         </p>
       ) : (
-        <ul className="divide-y divide-stone-200 dark:divide-stone-800">
-          {words.data.words.map((w) => (
-            <WordRow key={w.id} word={w} />
+        <ul className="m-0 list-none overflow-hidden rounded-2xl border border-border bg-surface p-0">
+          {words.data.words.map((w, i) => (
+            <WordRow key={w.id} word={w} first={i === 0} />
           ))}
         </ul>
       )}
-      <UsageSummary />
-    </div>
+
+      <Spacer />
+      <UsageCard />
+    </main>
   );
 }
 
-function FilterChip({
-  active,
-  onClick,
-  children,
-}: {
-  active: boolean;
-  onClick: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={active}
-      className={cx(
-        'rounded-full border px-3 py-1.5',
-        active
-          ? 'border-stone-900 bg-stone-900 text-stone-50 dark:border-stone-100 dark:bg-stone-100 dark:text-stone-900'
-          : 'border-stone-300 text-stone-600 dark:border-stone-700 dark:text-stone-300',
-      )}
-    >
-      {children}
-    </button>
-  );
+function dueText(word: WordDto): string {
+  if (word.status === 'QUEUED') return 'In queue';
+  // Introduced but not yet scheduled: its first rating comes from the next sentence task.
+  if (word.state === 'NEW') return 'Sentence task';
+  return dueLabel(word.due);
 }
 
-function WordRow({ word }: { word: WordDto }) {
+/** One row; tap to expand the details and actions in place. */
+function WordRow({ word, first }: { word: WordDto; first: boolean }) {
   const [open, setOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const remove = useDeleteWord();
   const requeue = useRequeueWord();
-
-  const meta =
-    word.status === 'QUEUED'
-      ? 'in queue'
-      : word.state === 'NEW'
-        ? // Introduced but not yet scheduled: its first rating comes from tomorrow's sentence task.
-          'sentence task next'
-        : `next ${relativeDue(word.due)}${word.lapses > 0 ? ` · ${plural(word.lapses, 'lapse')}` : ''}`;
+  const navigate = useNavigate();
+  const detailsId = useId();
 
   return (
-    <li className="py-3">
+    <li className={cx(!first && 'border-t border-border')}>
       <button
         type="button"
         onClick={() => setOpen(!open)}
         aria-expanded={open}
-        className="flex w-full items-baseline justify-between gap-4 text-left"
+        aria-controls={detailsId}
+        className="flex min-h-[63px] w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-bg/60"
       >
-        <span className="font-serif text-xl">{word.term}</span>
-        <span className="shrink-0 text-sm text-stone-500">
-          <span className="mr-2">{STATUS_LABEL[word.status]}</span>
-          {meta}
-        </span>
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className="text-base font-semibold">{word.term}</span>
+          {/* Expanded rows show the full definition below instead. */}
+          {!open && <span className="truncate text-[13px] text-muted">{word.definition}</span>}
+        </div>
+        <div className="flex shrink-0 flex-col items-end gap-1">
+          <StatusPill status={word.status} />
+          <span className="text-xs text-muted">{dueText(word)}</span>
+        </div>
       </button>
       {open && (
-        <div className="mt-3 space-y-3">
-          <p className="text-lg">{word.definition}</p>
-          <ul className="space-y-1">
-            {word.examples.map((e) => (
-              <li
-                key={e}
-                className="flex items-start gap-1 font-serif italic text-stone-600 dark:text-stone-400"
-              >
-                <span className="flex-1 pt-1">“{e}”</span>
-                <SpeakButton text={e} label="Read example" />
-              </li>
-            ))}
-          </ul>
-          {word.confusableGroup && (
-            <p className="text-sm text-stone-500">Confusable group: {word.confusableGroup}</p>
+        <div id={detailsId} className="flex flex-col gap-3 px-4 pb-4">
+          <div className="flex items-start justify-between gap-3">
+            <Definition>{word.definition}</Definition>
+            <SpeakerButton text={word.term} iconSize={18} />
+          </div>
+          {word.examples.map((e) => (
+            <ExampleBox key={e} sentence={e} term={word.term} />
+          ))}
+          {(word.confusableGroup || word.lapses > 0) && (
+            <p className="m-0 text-[13px] text-muted">
+              {word.confusableGroup && `Similar-word group: ${word.confusableGroup}`}
+              {word.confusableGroup && word.lapses > 0 && ' · '}
+              {word.lapses > 0 && plural(word.lapses, 'lapse')}
+            </p>
           )}
           <div className="flex flex-wrap gap-2">
-            <Link
-              to={`/words/${word.id}/edit`}
-              className="inline-flex min-h-10 items-center rounded-xl border border-stone-300 px-4 text-base dark:border-stone-700"
-            >
-              Edit
-            </Link>
+            <SmallButton onClick={() => void navigate(`/words/${word.id}/edit`)}>Edit</SmallButton>
             {word.status !== 'QUEUED' && (
-              <Button
-                variant="secondary"
-                className="min-h-10"
-                disabled={requeue.isPending}
-                onClick={() => requeue.mutate(word.id)}
-              >
+              <SmallButton disabled={requeue.isPending} onClick={() => requeue.mutate(word.id)}>
                 Move back to queue
-              </Button>
+              </SmallButton>
             )}
             {confirmDelete ? (
-              <Button
-                variant="danger"
-                className="min-h-10"
+              <SmallButton
+                tone="danger"
                 disabled={remove.isPending}
                 onClick={() => remove.mutate(word.id)}
               >
                 Really delete?
-              </Button>
+              </SmallButton>
             ) : (
-              <Button variant="ghost" className="min-h-10" onClick={() => setConfirmDelete(true)}>
+              <SmallButton tone="danger" onClick={() => setConfirmDelete(true)}>
                 Delete
-              </Button>
+              </SmallButton>
             )}
           </div>
           {(remove.isError || requeue.isError) && (
-            <Notice tone="error">{errorMessage(remove.error ?? requeue.error)}</Notice>
+            <FeedbackBanner tone="wrong" alert>
+              {errorMessage(remove.error ?? requeue.error)}
+            </FeedbackBanner>
           )}
         </div>
       )}
@@ -185,19 +183,28 @@ function WordRow({ word }: { word: WordDto }) {
   );
 }
 
-function UsageSummary() {
+/** "AI feedback · December — 38 checks · 34.6k tokens · Haiku 5.5 — ≈ $0.01". */
+function UsageCard() {
   const usage = useUsage();
   if (!usage.data) return null;
   const u = usage.data;
   return (
-    <footer className="border-t border-stone-200 pt-6 text-sm text-stone-500 dark:border-stone-800">
-      <p>
-        AI feedback this month: {plural(u.calls, 'call')} · {formatNumber(u.inputTokens)} in /{' '}
-        {formatNumber(u.outputTokens)} out tokens · ≈ {formatUsd(u.estimatedCostUsd)}
-      </p>
-      <p>
-        Today: {u.today.calls} of {u.today.limit} calls · {u.model}
-      </p>
-    </footer>
+    <section
+      aria-label="AI usage"
+      className="flex items-center justify-between gap-3 rounded-[14px] border border-border bg-surface px-4 py-3.5"
+    >
+      <div className="flex min-w-0 flex-col gap-0.5">
+        <span className="text-[13px] font-semibold text-text-2">
+          AI feedback · {monthName(u.month)}
+        </span>
+        <span className="text-[13px] text-muted">
+          {plural(u.calls, 'check')} · {compactNumber(u.inputTokens + u.outputTokens)} tokens ·{' '}
+          {modelLabel(u.model)}
+        </span>
+      </div>
+      <span className="shrink-0 font-display text-xl font-semibold">
+        {costLabel(u.estimatedCostUsd)}
+      </span>
+    </section>
   );
 }

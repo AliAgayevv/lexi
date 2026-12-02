@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import {
   BulkCreateBodySchema,
+  BulkDuplicateCheckBodySchema,
   CreateWordBodySchema,
   DuplicateCheckQuerySchema,
   IdParamSchema,
@@ -26,6 +27,11 @@ wordsRouter.get('/', async (req, res) => {
 wordsRouter.get('/check', async (req, res) => {
   const { term } = parse(DuplicateCheckQuerySchema, req.query);
   res.json(await words.findDuplicates(term));
+});
+
+wordsRouter.post('/check-bulk', async (req, res) => {
+  const { terms } = parse(BulkDuplicateCheckBodySchema, req.body);
+  res.json(await words.findDuplicatesBulk(terms));
 });
 
 wordsRouter.post('/', async (req, res) => {

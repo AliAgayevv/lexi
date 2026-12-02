@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { RATINGS, REVIEW_FORMATS, SESSION_STEPS } from '../enums.js';
+import { IsoDateTimeSchema } from './common.js';
 
 /** The parts of a word the study screens show. */
 export const WordCardSchema = z.object({
@@ -20,14 +21,37 @@ export const ClozeSchema = z.object({
 });
 export type Cloze = z.infer<typeof ClozeSchema>;
 
+/** When the card would be due again for each rating, if rated now (FSRS preview). */
+export const RatingPreviewsSchema = z.object({
+  AGAIN: IsoDateTimeSchema,
+  HARD: IsoDateTimeSchema,
+  GOOD: IsoDateTimeSchema,
+  EASY: IsoDateTimeSchema,
+});
+export type RatingPreviews = z.infer<typeof RatingPreviewsSchema>;
+
 export const ReviewCardSchema = z.object({
   word: WordCardSchema,
   format: z.enum(REVIEW_FORMATS),
   cloze: ClozeSchema.nullable(),
   /** True if this card was answered "Again" earlier today and came back. */
   isRetry: z.boolean(),
+  /**
+   * Due date per rating. Null when the card already had its first rating today: further
+   * ratings are practice and do not change the schedule.
+   */
+  previews: RatingPreviewsSchema.nullable(),
 });
 export type ReviewCard = z.infer<typeof ReviewCardSchema>;
+
+/** A word of today's sentence task. */
+export const SentenceWordSchema = WordCardSchema.extend({
+  /** Already has a sentence-task rating today. */
+  doneToday: z.boolean(),
+  /** Due date per rating for its first (scheduling) sentence; null once done today. */
+  previews: RatingPreviewsSchema.nullable(),
+});
+export type SentenceWord = z.infer<typeof SentenceWordSchema>;
 
 export const TodayProgressSchema = z.object({
   reviewsDone: z.number().int(),
@@ -47,8 +71,8 @@ export const TodayResponseSchema = z.object({
   backlogNotice: z.string().nullable(),
   /** Remaining review cards in order; the first is the current one. Empty unless step = REVIEWS. */
   reviews: z.array(ReviewCardSchema),
-  /** Words still waiting for a sentence. Empty unless step = SENTENCES. */
-  sentenceWords: z.array(WordCardSchema),
+  /** All of today's sentence-task words in order, done ones flagged. Empty unless step = SENTENCES. */
+  sentenceWords: z.array(SentenceWordSchema),
   /** Today's new words in order. Empty unless step = NEW_WORDS. */
   newWords: z.array(WordCardSchema),
   queueSize: z.number().int(),

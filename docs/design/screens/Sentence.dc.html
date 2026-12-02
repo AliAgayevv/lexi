@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lexi — Sentences with AI feedback</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#3538CD}a:hover{color:#2D31A6}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #F7F8FA; font-family: Inter, system-ui, sans-serif; color: #101828; display: flex; flex-direction: column">
+  <header style="display: flex; align-items: center; justify-content: space-between; padding: 16px 20px 0">
+    <a href="Main.dc.html" aria-label="Close" style="width: 44px; height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center; color: #101828">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg>
+    </a>
+    <div style="display: flex; flex-direction: column; align-items: center; gap: 2px">
+      <span style="font-size: 15px; font-weight: 600">Sentences</span>
+      <span style="font-size: 13px; color: #475467">Step 2 of 3 · word 4 of 6</span>
+    </div>
+    <span style="width: 44px"></span>
+  </header>
+
+  <main style="flex: 1; display: flex; flex-direction: column; gap: 14px; padding: 16px 20px 28px">
+    <div role="group" aria-label="Writing mode" style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius: 12px; background: #EAECF0">
+      <sc-if value="{{ isWordMode }}" hint-placeholder-val="{{ true }}">
+        <button onClick="{{ pickWord }}" aria-pressed="true" style="width: 100%; height: 40px; border: none; border-radius: 9px; background: #FFFFFF; color: #101828; font-family: inherit; font-size: 14px; font-weight: 600; box-shadow: 0 1px 2px rgba(16,24,40,0.08); cursor: pointer">One per word</button>
+      </sc-if>
+      <sc-if value="{{ isParaMode }}" hint-placeholder-val="{{ false }}">
+        <button onClick="{{ pickWord }}" aria-pressed="false" style="width: 100%; height: 40px; border: none; border-radius: 9px; background: transparent; color: #475467; font-family: inherit; font-size: 14px; font-weight: 500; cursor: pointer">One per word</button>
+      </sc-if>
+      <sc-if value="{{ isWordMode }}" hint-placeholder-val="{{ true }}">
+        <button onClick="{{ pickPara }}" aria-pressed="false" style="width: 100%; height: 40px; border: none; border-radius: 9px; background: transparent; color: #475467; font-family: inherit; font-size: 14px; font-weight: 500; cursor: pointer">One paragraph</button>
+      </sc-if>
+      <sc-if value="{{ isParaMode }}" hint-placeholder-val="{{ false }}">
+        <button onClick="{{ pickPara }}" aria-pressed="true" style="width: 100%; height: 40px; border: none; border-radius: 9px; background: #FFFFFF; color: #101828; font-family: inherit; font-size: 14px; font-weight: 600; box-shadow: 0 1px 2px rgba(16,24,40,0.08); cursor: pointer">One paragraph</button>
+      </sc-if>
+    </div>
+
+    <ul aria-label="Yesterday's words" style="list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px">
+      <li style="padding: 6px 10px; border-radius: 999px; background: #ECFDF3; color: #067647; font-size: 13px; font-weight: 500">✓ candid</li>
+      <li style="padding: 6px 10px; border-radius: 999px; background: #ECFDF3; color: #067647; font-size: 13px; font-weight: 500">✓ deter</li>
+      <li style="padding: 6px 10px; border-radius: 999px; background: #ECFDF3; color: #067647; font-size: 13px; font-weight: 500">✓ frugal</li>
+      <li style="padding: 6px 10px; border-radius: 999px; background: #3538CD; color: #FFFFFF; font-size: 13px; font-weight: 600">reluctant</li>
+      <li style="padding: 6px 10px; border-radius: 999px; background: #FFFFFF; border: 1px solid #E4E7EC; color: #344054; font-size: 13px">tentative</li>
+      <li style="padding: 6px 10px; border-radius: 999px; background: #FFFFFF; border: 1px solid #E4E7EC; color: #344054; font-size: 13px">concise</li>
+    </ul>
+
+    <sc-if value="{{ isWordMode }}" hint-placeholder-val="{{ true }}">
+      <div style="display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; background: #FFFFFF; border: 1px solid #E4E7EC; border-radius: 16px">
+        <div style="display: flex; align-items: center; justify-content: space-between">
+          <span style="font-family: 'Space Grotesk', Inter, sans-serif; font-size: 24px; font-weight: 600">reluctant</span>
+          <button aria-label="Play pronunciation" style="width: 44px; height: 44px; border-radius: 22px; border: 1px solid #E4E7EC; background: #FFFFFF; color: #3538CD; display: flex; align-items: center; justify-content: center; cursor: pointer">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5z"></path><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"></path></svg>
+          </button>
+        </div>
+        <span style="font-size: 14px; color: #475467">unwilling and hesitant to do something</span>
+      </div>
+    </sc-if>
+
+    <div style="display: flex; flex-direction: column; gap: 6px">
+      <label for="sentence" style="font-size: 14px; font-weight: 500; color: #344054">{{ inputLabel }}</label>
+      <textarea id="sentence" rows="3" value="{{ text }}" onChange="{{ onType }}" placeholder="{{ placeholder }}" style="box-sizing: border-box; padding: 12px 14px; border-radius: 12px; border: 1.5px solid #D0D5DD; background: #FFFFFF; font-family: inherit; font-size: 16px; line-height: 1.45; color: #101828; resize: none"></textarea>
+    </div>
+
+    <section aria-label="AI feedback" style="display: flex; flex-direction: column; gap: 10px; padding: 16px; background: #FFFFFF; border: 1px solid #E4E7EC; border-radius: 16px">
+      <div style="display: flex; align-items: center; justify-content: space-between">
+        <span style="font-size: 13px; font-weight: 600; color: #344054">AI feedback</span>
+        <span style="padding: 4px 10px; border-radius: 999px; background: #FFFAEB; color: #B54708; font-size: 12px; font-weight: 600">Minor issues</span>
+      </div>
+      <p style="margin: 0; font-size: 16px; line-height: 1.45">He was reluctant <span style="background: #ECFDF3; color: #067647; font-weight: 600; padding: 0 3px; border-radius: 4px">to join</span> the meeting because he was tired.</p>
+      <p style="margin: 0; font-size: 14px; line-height: 1.5; color: #475467">“Reluctant” takes <strong style="font-weight: 600; color: #344054">to + verb</strong>, not “for + -ing”. The meaning is used correctly.</p>
+      <span style="padding-top: 10px; border-top: 1px solid #E4E7EC; font-size: 13px; color: #475467">Rated Hard · next review in 3 days</span>
+    </section>
+
+    <div style="flex: 1"></div>
+
+    <div style="display: flex; gap: 10px">
+      <button style="flex: 1; height: 52px; border-radius: 14px; border: 1px solid #D0D5DD; background: #FFFFFF; color: #101828; font-family: inherit; font-size: 16px; font-weight: 600; cursor: pointer">Rewrite</button>
+      <a href="NewWord.dc.html" style="flex: 2; height: 52px; border-radius: 14px; background: #3538CD; color: #FFFFFF; font-size: 16px; font-weight: 600; text-decoration: none; display: flex; align-items: center; justify-content: center">Next word</a>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { mode: 'word', text: 'He was reluctant for joining the meeting because he was tired.' };
+  }
+  renderVals() {
+    const isWord = this.state.mode === 'word';
+    return {
+      isWordMode: isWord,
+      isParaMode: !isWord,
+      inputLabel: isWord ? 'Your sentence' : 'Your paragraph (use all 6 words)',
+      placeholder: isWord ? 'Write a sentence with “reluctant”' : 'Write a short paragraph…',
+      text: this.state.text,
+      onType: (e) => this.setState({ text: e.target.value }),
+      pickWord: () => this.setState({ mode: 'word' }),
+      pickPara: () => this.setState({ mode: 'para' })
+    };
+  }
+}
+</script>
+</body>
+</html>

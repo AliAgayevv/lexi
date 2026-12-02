@@ -3,6 +3,7 @@ import {
   applyRating,
   createScheduler,
   emptyCard,
+  previewRatings,
   shouldSchedule,
   type FsrsScheduler,
 } from './scheduler.js';
@@ -79,5 +80,24 @@ describe('shouldSchedule', () => {
   });
   it('quiz answers never schedule', () => {
     expect(shouldSchedule('QUIZ_NOTIFICATION', false)).toBe(false);
+  });
+});
+
+describe('previewRatings', () => {
+  it('matches what applyRating would schedule for each rating', () => {
+    const learned = applyRating(scheduler, 'w3', emptyCard(t0), 'GOOD', t0);
+    const at = learned.due;
+    const preview = previewRatings(scheduler, 'w3', learned, at);
+    for (const rating of ['AGAIN', 'HARD', 'GOOD', 'EASY'] as const) {
+      expect(preview[rating]).toEqual(applyRating(scheduler, 'w3', learned, rating, at).due);
+    }
+  });
+
+  it('orders the due dates from AGAIN to EASY and never sooner than tomorrow', () => {
+    const preview = previewRatings(scheduler, 'w4', emptyCard(t0), t0);
+    expect(preview.AGAIN.getTime()).toBeGreaterThanOrEqual(t0.getTime() + DAY - 1000);
+    expect(preview.HARD.getTime()).toBeGreaterThanOrEqual(preview.AGAIN.getTime());
+    expect(preview.GOOD.getTime()).toBeGreaterThanOrEqual(preview.HARD.getTime());
+    expect(preview.EASY.getTime()).toBeGreaterThan(preview.GOOD.getTime());
   });
 });

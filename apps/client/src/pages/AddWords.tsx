@@ -1,49 +1,54 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import {
   ERROR_CODES,
+  findDuplicateTerms,
+  normalizeTerm,
   parseBulkLines,
   type BulkCreateResponse,
+  type BulkParseResult,
   type DuplicateCheckResponse,
   type WordInput,
 } from '@lexi/shared';
 import { ApiRequestError, errorMessage } from '../api/http';
-import { checkDuplicates, useBulkCreate, useCreateWord, useWords } from '../api/queries';
+import {
+  checkBulkDuplicates,
+  checkDuplicates,
+  useBulkCreate,
+  useCreateWord,
+  useWords,
+} from '../api/queries';
 import { WordForm } from '../components/WordForm';
-import { Button, Notice, PageTitle, TextArea, cx } from '../components/ui';
+import {
+  Button,
+  Checkbox,
+  FeedbackBanner,
+  Field,
+  PageHeader,
+  SegmentedControl,
+  TextArea,
+  cx,
+} from '../components/ui';
 import { plural } from '../lib/format';
 
+const MODES = [
+  { value: 'single', label: 'Single' },
+  { value: 'bulk', label: 'Bulk paste' },
+] as const;
+
 export function AddWords() {
-  const [tab, setTab] = useState<'single' | 'bulk'>('single');
+  const [mode, setMode] = useState<'single' | 'bulk'>('single');
   const words = useWords({ status: 'QUEUED' });
   const queued = words.data?.counts.queued;
 
   return (
-    <div>
-      <PageTitle aside={queued === undefined ? null : `Queue: ${plural(queued, 'word')}`}>
-        Add words
-      </PageTitle>
-      <div
-        className="mb-6 flex gap-1 rounded-xl bg-stone-200/60 p-1 text-sm dark:bg-stone-900"
-        role="tablist"
-      >
-        {(['single', 'bulk'] as const).map((t) => (
-          <button
-            key={t}
-            type="button"
-            role="tab"
-            aria-selected={tab === t}
-            onClick={() => setTab(t)}
-            className={cx(
-              'flex-1 rounded-lg px-3 py-2',
-              tab === t ? 'bg-white font-medium shadow-sm dark:bg-stone-800' : 'text-stone-500',
-            )}
-          >
-            {t === 'single' ? 'One word' : 'Paste many'}
-          </button>
-        ))}
-      </div>
-      {tab === 'single' ? <SingleWord /> : <BulkWords />}
-    </div>
+    <main className="flex flex-1 flex-col gap-4 px-5 pt-6 pb-4">
+      <PageHeader
+        title="Add words"
+        meta={queued === undefined ? undefined : `${queued} in queue`}
+      />
+      <SegmentedControl label="Add mode" options={MODES} value={mode} onChange={setMode} />
+      {mode === 'single' ? <SingleWord /> : <BulkWords />}
+    </main>
   );
 }
 
@@ -82,9 +87,12 @@ function SingleWord() {
     );
   };
 
+  const isDuplicateError =
+    create.error instanceof ApiRequestError && create.error.code === ERROR_CODES.DUPLICATE_TERM;
+
   return (
-    <div className="space-y-4">
-      {added && <Notice tone="success">“{added}” is in your queue.</Notice>}
+    <div className="flex flex-col gap-3.5">
+      {added && <FeedbackBanner tone="good">“{added}” is in your queue.</FeedbackBanner>}
       <WordForm
         key={formKey}
         submitLabel="Add to queue"
@@ -93,109 +101,207 @@ function SingleWord() {
         onTermBlur={onTermBlur}
       >
         {duplicates.length > 0 && (
-          <Notice tone="warn">
-            <p>
+          <FeedbackBanner tone="hard">
+            <p className="m-0">
               Already in your list:{' '}
               {duplicates.map((d) => `${d.term} (${d.status.toLowerCase()})`).join(', ')}.
             </p>
-            <label className="mt-2 flex items-center gap-2">
-              <input
-                type="checkbox"
-                checked={allowDuplicate}
-                onChange={(e) => setAllowDuplicate(e.target.checked)}
-              />
+            <Checkbox checked={allowDuplicate} onChange={setAllowDuplicate}>
               Add it anyway
-            </label>
-          </Notice>
+            </Checkbox>
+          </FeedbackBanner>
         )}
       </WordForm>
-      {create.isError &&
-        !(
-          create.error instanceof ApiRequestError &&
-          create.error.code === ERROR_CODES.DUPLICATE_TERM
-        ) && <Notice tone="error">{errorMessage(create.error)}</Notice>}
+      {create.isError && !isDuplicateError && (
+        <FeedbackBanner tone="wrong" alert>
+          {errorMessage(create.error)}
+        </FeedbackBanner>
+      )}
     </div>
   );
 }
 
+interface Preview extends BulkParseResult {
+  /** Terms (as typed) that already exist or repeat within the paste. */
+  duplicates: Set<string>;
+  existing: Set<string>;
+}
+
+/** Paste → "Preview & add" (duplicates flagged before saving) → "Add N words". */
 function BulkWords() {
   const [text, setText] = useState('');
+  const [preview, setPreview] = useState<Preview | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [checkError, setCheckError] = useState<string | null>(null);
   const [allowDuplicates, setAllowDuplicates] = useState(false);
   const [result, setResult] = useState<BulkCreateResponse | null>(null);
   const bulk = useBulkCreate();
-  const parsed = useMemo(() => parseBulkLines(text), [text]);
 
-  const submit = () => {
-    if (parsed.words.length === 0) return;
-    bulk.mutate(
-      { words: parsed.words, allowDuplicates },
-      {
-        onSuccess: (res) => {
-          setResult(res);
-          setText('');
-        },
-      },
-    );
+  const showPreview = async () => {
+    const parsed = parseBulkLines(text);
+    setResult(null);
+    setCheckError(null);
+    if (parsed.words.length === 0) {
+      setPreview({ ...parsed, duplicates: new Set(), existing: new Set() });
+      return;
+    }
+    setChecking(true);
+    try {
+      const terms = parsed.words.map((w) => w.term);
+      const res = await checkBulkDuplicates(terms);
+      const existing = new Set(res.duplicates.map((d) => normalizeTerm(d.term)));
+      setPreview({
+        ...parsed,
+        existing,
+        duplicates: new Set(findDuplicateTerms(terms, existing)),
+      });
+      setAllowDuplicates(false);
+    } catch (err) {
+      setCheckError(errorMessage(err));
+    } finally {
+      setChecking(false);
+    }
   };
 
-  return (
-    <div className="space-y-4">
-      <p className="text-base text-stone-500">
-        One word per line:{' '}
-        <code className="rounded bg-stone-200/70 px-1.5 py-0.5 text-sm dark:bg-stone-800">
-          term | definition | example
-        </code>
-        . Add up to two more examples with extra <code>|</code>.
-      </p>
-      <TextArea
-        value={text}
-        onChange={(e) => {
-          setText(e.target.value);
-          setResult(null);
-        }}
-        className="min-h-56 font-mono text-base"
-        placeholder={
-          'meticulous | showing great attention to detail | She kept meticulous records.\nwary | cautious about possible danger | Be wary of strangers.'
-        }
-        aria-label="Words to add"
-        spellCheck={false}
-      />
-      {text.trim() !== '' && (
-        <p className="text-base text-stone-500">
-          {plural(parsed.words.length, 'word')} ready
-          {parsed.errors.length > 0 && `, ${plural(parsed.errors.length, 'line')} with problems`}
+  if (preview && preview.words.length > 0) {
+    const toAdd = allowDuplicates
+      ? preview.words
+      : preview.words.filter((w) => !preview.duplicates.has(w.term));
+    const add = () =>
+      bulk.mutate(
+        { words: toAdd, allowDuplicates },
+        {
+          onSuccess: (res) => {
+            setResult(res);
+            setPreview(null);
+            setText('');
+          },
+        },
+      );
+    return (
+      <div className="flex flex-col gap-3">
+        <p className="m-0 text-sm font-medium text-text-2">
+          {plural(preview.words.length, 'word')} ready
+          {preview.duplicates.size > 0 && ` · ${plural(preview.duplicates.size, 'duplicate')}`}
         </p>
-      )}
-      {parsed.errors.length > 0 && (
-        <Notice tone="warn">
-          <ul className="space-y-1">
-            {parsed.errors.slice(0, 8).map((e) => (
-              <li key={e.line}>
-                Line {e.line}: {e.message}
+        <ul className="m-0 list-none overflow-hidden rounded-2xl border border-border bg-surface p-0">
+          {preview.words.map((w, i) => {
+            const dup = preview.duplicates.has(w.term);
+            return (
+              <li
+                key={`${w.term}:${i}`}
+                className={cx(
+                  'flex items-center gap-3 px-4 py-2.5',
+                  i > 0 && 'border-t border-border',
+                )}
+              >
+                <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <span className="text-base font-semibold">{w.term}</span>
+                  <span className="truncate text-[13px] text-muted">{w.definition}</span>
+                </div>
+                {dup && (
+                  <span className="shrink-0 rounded-full bg-hard-bg px-2 py-0.5 text-xs font-semibold text-hard">
+                    {preview.existing.has(normalizeTerm(w.term)) ? 'Already added' : 'Repeated'}
+                  </span>
+                )}
               </li>
-            ))}
-          </ul>
-        </Notice>
-      )}
-      <label className="flex items-center gap-2 text-base">
-        <input
-          type="checkbox"
-          checked={allowDuplicates}
-          onChange={(e) => setAllowDuplicates(e.target.checked)}
-        />
-        Also add words that are already in my list
-      </label>
-      <Button block disabled={parsed.words.length === 0 || bulk.isPending} onClick={submit}>
-        {bulk.isPending ? 'Adding…' : `Add ${plural(parsed.words.length, 'word')}`}
-      </Button>
+            );
+          })}
+        </ul>
+        <ParseErrors errors={preview.errors} />
+        {preview.duplicates.size > 0 && (
+          <Checkbox checked={allowDuplicates} onChange={setAllowDuplicates}>
+            Also add the {plural(preview.duplicates.size, 'duplicate')}
+          </Checkbox>
+        )}
+        {bulk.isError && (
+          <FeedbackBanner tone="wrong" alert>
+            {errorMessage(bulk.error)}
+          </FeedbackBanner>
+        )}
+        <div className="flex gap-2.5">
+          <Button variant="secondary" size="md" className="flex-1" onClick={() => setPreview(null)}>
+            Edit
+          </Button>
+          <Button
+            size="md"
+            className="flex-2"
+            disabled={toAdd.length === 0 || bulk.isPending}
+            onClick={add}
+          >
+            {bulk.isPending ? 'Adding…' : `Add ${plural(toAdd.length, 'word')}`}
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-2.5">
       {result && (
-        <Notice tone="success">
+        <FeedbackBanner tone="good">
           Added {plural(result.created, 'word')}. Queue: {result.queueSize}.
           {result.skippedDuplicates.length > 0 &&
             ` Skipped duplicates: ${result.skippedDuplicates.join(', ')}.`}
-        </Notice>
+        </FeedbackBanner>
       )}
-      {bulk.isError && <Notice tone="error">{errorMessage(bulk.error)}</Notice>}
+      <Field
+        gap="gap-2.5"
+        label={
+          <>
+            One word per line:{' '}
+            <span className="font-mono text-[13px]">word | definition | example</span>
+          </>
+        }
+        hint="Duplicates are flagged before anything is saved."
+      >
+        {(id) => (
+          <TextArea
+            id={id}
+            rows={9}
+            value={text}
+            onChange={(e) => {
+              setText(e.target.value);
+              setResult(null);
+              setPreview(null);
+            }}
+            spellCheck={false}
+            mono
+            placeholder={
+              'frugal | careful with money | He lives a frugal life.\ndeter | to discourage from acting | High prices deter buyers.'
+            }
+          />
+        )}
+      </Field>
+      {preview && <ParseErrors errors={preview.errors} />}
+      {checkError && (
+        <FeedbackBanner tone="wrong" alert>
+          {checkError}
+        </FeedbackBanner>
+      )}
+      <Button
+        size="md"
+        disabled={text.trim() === '' || checking}
+        onClick={() => void showPreview()}
+      >
+        {checking ? 'Checking…' : 'Preview & add'}
+      </Button>
     </div>
+  );
+}
+
+function ParseErrors({ errors }: { errors: BulkParseResult['errors'] }) {
+  if (errors.length === 0) return null;
+  return (
+    <FeedbackBanner tone="hard">
+      <p className="m-0 font-semibold">{plural(errors.length, 'line')} skipped</p>
+      <ul className="m-0 list-none p-0">
+        {errors.slice(0, 8).map((e) => (
+          <li key={e.line}>
+            Line {e.line}: {e.message}
+          </li>
+        ))}
+      </ul>
+    </FeedbackBanner>
   );
 }

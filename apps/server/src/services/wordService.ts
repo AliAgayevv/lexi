@@ -3,12 +3,14 @@ import {
   normalizeGroup,
   normalizeTerm,
   type BulkCreateResponse,
+  type BulkDuplicateCheckResponse,
   type DuplicateCheckResponse,
   type WordCard,
   type WordCounts,
   type WordDto,
   type WordInputParsed,
   type WordListQuery,
+  type WordStatus,
 } from '@lexi/shared';
 import { conflict, notFound } from '../lib/errors.js';
 import { prisma, type Prisma, type Word } from '../lib/prisma.js';
@@ -99,6 +101,32 @@ export async function findDuplicates(
     select: { id: true, term: true, status: true },
   });
   return { duplicates: rows };
+}
+
+/** Which of the given terms already exist (one query; matched on the normalized term). */
+export async function findDuplicatesBulk(
+  terms: readonly string[],
+): Promise<BulkDuplicateCheckResponse> {
+  const byKey = new Map<string, string[]>();
+  for (const term of terms) {
+    const key = normalizeTerm(term);
+    byKey.set(key, [...(byKey.get(key) ?? []), term]);
+  }
+  const rows = await prisma.word.findMany({
+    where: { termNormalized: { in: [...byKey.keys()] } },
+    select: { id: true, term: true, status: true, termNormalized: true },
+    orderBy: { createdAt: 'asc' },
+  });
+  const matchesByKey = new Map<string, { id: string; term: string; status: WordStatus }[]>();
+  for (const { termNormalized, ...row } of rows) {
+    matchesByKey.set(termNormalized, [...(matchesByKey.get(termNormalized) ?? []), row]);
+  }
+  return {
+    duplicates: terms.flatMap((term) => {
+      const matches = matchesByKey.get(normalizeTerm(term));
+      return matches ? [{ term, matches }] : [];
+    }),
+  };
 }
 
 export async function createWord(input: WordInputParsed, allowDuplicate: boolean): Promise<Word> {

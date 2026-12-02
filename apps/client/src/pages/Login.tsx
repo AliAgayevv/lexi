@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { errorMessage } from '../api/http';
 import { useLogin } from '../api/queries';
-import { Button, Notice, TextInput } from '../components/ui';
+import { Button, FeedbackBanner, TextInput } from '../components/ui';
 
 export function Login() {
   const [password, setPassword] = useState('');
@@ -23,12 +23,17 @@ export function Login() {
   };
 
   return (
-    <main className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center px-6">
-      <h1 className="mb-2 font-serif text-5xl">Lexi</h1>
-      <p className="mb-10 text-stone-500">Six words a day, remembered for good.</p>
-      <form onSubmit={submit} className="space-y-4">
+    <main className="mx-auto flex min-h-dvh w-full max-w-[480px] flex-col justify-center gap-8 px-6">
+      <header className="flex flex-col gap-2">
+        <h1 className="m-0 font-display text-[44px] leading-none font-semibold tracking-[-0.02em]">
+          Lexi
+        </h1>
+        <p className="m-0 text-base text-muted">Six words a day, remembered for good.</p>
+      </header>
+      <form onSubmit={submit} className="flex flex-col gap-3">
         <TextInput
           type="password"
+          size="lg"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           placeholder="Password"
@@ -36,10 +41,14 @@ export function Login() {
           autoComplete="current-password"
           autoFocus
         />
-        <Button type="submit" block disabled={!password || login.isPending}>
+        <Button type="submit" disabled={!password || login.isPending}>
           {login.isPending ? 'Signing in…' : 'Sign in'}
         </Button>
-        {login.isError && <Notice tone="error">{errorMessage(login.error)}</Notice>}
+        {login.isError && (
+          <FeedbackBanner tone="wrong" alert>
+            {errorMessage(login.error)}
+          </FeedbackBanner>
+        )}
       </form>
     </main>
   );

@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lexi — Review: type the word</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#3538CD}a:hover{color:#2D31A6}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #F7F8FA; font-family: Inter, system-ui, sans-serif; color: #101828; display: flex; flex-direction: column">
+  <header style="display: flex; flex-direction: column; gap: 12px; padding: 16px 20px 0">
+    <div style="display: flex; align-items: center; justify-content: space-between">
+      <a href="Main.dc.html" aria-label="Close" style="width: 44px; height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center; color: #101828">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg>
+      </a>
+      <div style="display: flex; flex-direction: column; align-items: center; gap: 2px">
+        <span style="font-size: 15px; font-weight: 600">Reviews</span>
+        <span style="font-size: 13px; color: #475467">9 of 14</span>
+      </div>
+      <span style="width: 44px"></span>
+    </div>
+    <div style="height: 4px; border-radius: 2px; background: #E4E7EC"><div style="width: 64%; height: 4px; border-radius: 2px; background: #3538CD"></div></div>
+  </header>
+
+  <main style="flex: 1; display: flex; flex-direction: column; gap: 20px; padding: 24px 20px 32px">
+    <article style="display: flex; flex-direction: column; gap: 16px; padding: 24px; background: #FFFFFF; border: 1px solid #E4E7EC; border-radius: 20px">
+      <span style="font-size: 12px; font-weight: 600; letter-spacing: 0.06em; color: #475467">TYPE THE MISSING WORD</span>
+      <p style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 24px; font-weight: 500; line-height: 1.4">New rules were introduced to <span style="display: inline-block; min-width: 96px; border-bottom: 2px solid #3538CD; color: #3538CD">{{ blank }}</span> the risk of flooding.</p>
+      <p style="margin: 0; font-size: 15px; line-height: 1.5; color: #475467">Hint: to make something less severe, serious or harmful (verb)</p>
+    </article>
+
+    <div style="display: flex; flex-direction: column; gap: 8px">
+      <label for="answer" style="font-size: 14px; font-weight: 500; color: #344054">Your answer</label>
+      <input id="answer" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" value="{{ answer }}" onChange="{{ onType }}" placeholder="Type the word" style="height: 52px; box-sizing: border-box; padding: 0 16px; border-radius: 12px; border: 1.5px solid #D0D5DD; background: #FFFFFF; font-family: inherit; font-size: 17px; color: #101828">
+    </div>
+
+    <sc-if value="{{ isGood }}" hint-placeholder-val="{{ true }}">
+      <div role="status" style="display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-radius: 12px; background: #ECFDF3; color: #067647; font-size: 15px">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"></path></svg>
+        <span><strong style="font-weight: 600">Correct</strong> · rated Good · next in 7 days</span>
+      </div>
+    </sc-if>
+    <sc-if value="{{ isHard }}" hint-placeholder-val="{{ false }}">
+      <div role="status" style="padding: 14px 16px; border-radius: 12px; background: #FFFAEB; color: #B54708; font-size: 15px"><strong style="font-weight: 600">Almost</strong> — small typo, counted as Hard. Answer: mitigate</div>
+    </sc-if>
+    <sc-if value="{{ isWrong }}" hint-placeholder-val="{{ false }}">
+      <div role="status" style="display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 10px 10px 16px; border-radius: 12px; background: #FEF3F2; color: #B42318; font-size: 15px">
+        <span><strong style="font-weight: 600">Not quite</strong> — it's “mitigate”</span>
+        <button onClick="{{ override }}" style="min-height: 40px; padding: 0 12px; border-radius: 10px; border: 1px solid #FDA29B; background: #FFFFFF; color: #B42318; font-family: inherit; font-size: 13px; font-weight: 600; cursor: pointer">I was right</button>
+      </div>
+    </sc-if>
+
+    <div style="flex: 1"></div>
+
+    <sc-if value="{{ notChecked }}" hint-placeholder-val="{{ false }}">
+      <button onClick="{{ check }}" style="height: 56px; border: none; border-radius: 14px; background: #101828; color: #FFFFFF; font-family: inherit; font-size: 16px; font-weight: 600; cursor: pointer">Check</button>
+    </sc-if>
+    <sc-if value="{{ checked }}" hint-placeholder-val="{{ true }}">
+      <a href="Sentence.dc.html" style="height: 56px; border-radius: 14px; background: #3538CD; color: #FFFFFF; font-size: 16px; font-weight: 600; text-decoration: none; display: flex; align-items: center; justify-content: center">Continue</a>
+    </sc-if>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"startChecked":{"editor":"boolean","default":true,"section":"State"},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    const checked = props.startChecked ?? true;
+    this.state = { answer: checked ? 'mitigate' : '', checked: checked, overridden: false };
+  }
+  distance(a, b) {
+    const row = [];
+    for (let j = 0; j <= b.length; j++) row[j] = j;
+    for (let i = 1; i <= a.length; i++) {
+      let prev = row[0];
+      row[0] = i;
+      for (let j = 1; j <= b.length; j++) {
+        const tmp = row[j];
+        row[j] = Math.min(row[j] + 1, row[j - 1] + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1));
+        prev = tmp;
+      }
+    }
+    return row[b.length];
+  }
+  renderVals() {
+    const target = 'mitigate';
+    const typed = (this.state.answer || '').trim().toLowerCase();
+    const checked = !!this.state.checked;
+    let result = 'wrong';
+    if (this.state.overridden || typed === target) result = 'good';
+    else if (target.length >= 5 && this.distance(typed, target) <= 1) result = 'hard';
+    return {
+      answer: this.state.answer,
+      blank: checked ? target : '',
+      checked,
+      notChecked: !checked,
+      isGood: checked && result === 'good',
+      isHard: checked && result === 'hard',
+      isWrong: checked && result === 'wrong',
+      onType: (e) => this.setState({ answer: e.target.value, checked: false, overridden: false }),
+      check: () => this.setState({ checked: true }),
+      override: () => this.setState({ overridden: true })
+    };
+  }
+}
+</script>
+</body>
+</html>
