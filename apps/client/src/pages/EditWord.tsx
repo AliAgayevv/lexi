@@ -45,6 +45,7 @@ export function EditWord() {
             partOfSpeech: w.partOfSpeech ?? '',
             notes: w.notes ?? '',
             confusableGroup: w.confusableGroup ?? '',
+            translation: w.translation ?? '',
           }}
           submitLabel="Save"
           busy={update.isPending}

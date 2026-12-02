@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import {
+  BULK_FORMAT,
   ERROR_CODES,
   findDuplicateTerms,
   normalizeTerm,
@@ -197,7 +198,10 @@ function BulkWords() {
               >
                 <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                   <span className="text-base font-semibold">{w.term}</span>
-                  <span className="truncate text-[13px] text-muted">{w.definition}</span>
+                  <span className="truncate text-[13px] text-muted">
+                    {w.definition}
+                    {w.translation && ` · ${w.translation}`}
+                  </span>
                 </div>
                 {dup && (
                   <span className="shrink-0 rounded-full bg-hard-bg px-2 py-0.5 text-xs font-semibold text-hard">
@@ -249,8 +253,7 @@ function BulkWords() {
         gap="gap-2.5"
         label={
           <>
-            One word per line:{' '}
-            <span className="font-mono text-[13px]">word | definition | example</span>
+            One word per line: <span className="font-mono text-[13px]">{BULK_FORMAT}</span>
           </>
         }
         hint="Duplicates are flagged before anything is saved."
@@ -268,7 +271,7 @@ function BulkWords() {
             spellCheck={false}
             mono
             placeholder={
-              'frugal | careful with money | He lives a frugal life.\ndeter | to discourage from acting | High prices deter buyers.'
+              'frugal | careful with money | He lives a frugal life. | tutumlu\ndeter | to discourage from acting | High prices deter buyers.'
             }
           />
         )}

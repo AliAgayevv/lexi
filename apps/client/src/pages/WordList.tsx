@@ -6,6 +6,7 @@ import { errorMessage } from '../api/http';
 import { useDeleteWord, useRequeueWord, useUsage, useWords } from '../api/queries';
 import {
   Definition,
+  Phonetic,
   ExampleBox,
   FeedbackBanner,
   FilterChip,
@@ -138,8 +139,11 @@ function WordRow({ word, first }: { word: WordDto; first: boolean }) {
       {open && (
         <div id={detailsId} className="flex flex-col gap-3 px-4 pb-4">
           <div className="flex items-start justify-between gap-3">
-            <Definition>{word.definition}</Definition>
-            <SpeakerButton text={word.term} iconSize={18} />
+            <div className="flex min-w-0 flex-col gap-1">
+              {word.phonetic && <Phonetic>{word.phonetic}</Phonetic>}
+              <Definition translation={word.translation}>{word.definition}</Definition>
+            </div>
+            <SpeakerButton text={word.term} audioUrl={word.audioUrl} iconSize={18} />
           </div>
           {word.examples.map((e) => (
             <ExampleBox key={e} sentence={e} term={word.term} />

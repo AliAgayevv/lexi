@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { highlightTerm } from '../../lib/highlightTerm';
 import { cx } from './cx';
 import { SpeakerButton } from './SpeakerButton';
+import { TranslationRow } from './TranslationRow';
 
 /** White study card: radius 20, padding 24, 16px gap (DESIGN §5). */
 const SPACING = {
@@ -65,14 +66,32 @@ export function WordTitle({
   );
 }
 
-/** Word + speaker on one row, as on the Review and Quiz cards. */
-export function WordRow({ term, size }: { term: string; size?: keyof typeof WORD_SIZES }) {
+/** Word (with its IPA underneath) + speaker on one row, as on the Review and Quiz cards. */
+export function WordRow({
+  term,
+  size,
+  phonetic,
+  audioUrl,
+}: {
+  term: string;
+  size?: keyof typeof WORD_SIZES;
+  phonetic?: string | null;
+  audioUrl?: string | null;
+}) {
   return (
     <div className="flex items-center justify-between gap-3">
-      <WordTitle term={term} size={size} />
-      <SpeakerButton text={term} />
+      <div className="flex min-w-0 flex-col gap-1">
+        <WordTitle term={term} size={size} />
+        {phonetic && <Phonetic>{phonetic}</Phonetic>}
+      </div>
+      <SpeakerButton text={term} audioUrl={audioUrl} />
     </div>
   );
+}
+
+/** IPA transcription, e.g. "/ˈkændɪd/". */
+export function Phonetic({ children }: { children: ReactNode }) {
+  return <span className="text-[15px] leading-tight text-muted">{children}</span>;
 }
 
 export function PartOfSpeech({ children }: { children: ReactNode }) {
@@ -84,8 +103,29 @@ export function RevealSection({ children }: { children: ReactNode }) {
   return <div className="flex flex-col gap-3.5 border-t border-border pt-4">{children}</div>;
 }
 
-export function Definition({ children, large }: { children: ReactNode; large?: boolean }) {
-  return <p className={cx('m-0 leading-[1.45]', large ? 'text-[19px]' : 'text-lg')}>{children}</p>;
+/**
+ * The English definition; `translation` (native-language meaning) goes directly under it,
+ * 8px apart. Callers pass it only where the answer may be visible.
+ */
+export function Definition({
+  children,
+  large,
+  translation,
+}: {
+  children: ReactNode;
+  large?: boolean;
+  translation?: string | null;
+}) {
+  const definition = (
+    <p className={cx('m-0 leading-[1.45]', large ? 'text-[19px]' : 'text-lg')}>{children}</p>
+  );
+  if (!translation) return definition;
+  return (
+    <div className="flex flex-col gap-2">
+      {definition}
+      <TranslationRow text={translation} />
+    </div>
+  );
 }
 
 /** Sentence with the word in bold ink. */

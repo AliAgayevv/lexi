@@ -1,6 +1,7 @@
 import { X } from 'lucide-react';
 import { useId, useState, type FormEvent, type ReactNode } from 'react';
-import { WordInputSchema, type WordInput } from '@lexi/shared';
+import { TRANSLATION_MAX, WordInputSchema, type WordInput } from '@lexi/shared';
+import { useNativeLanguage } from '../hooks/useNativeLanguage';
 import {
   Button,
   FeedbackBanner,
@@ -11,6 +12,7 @@ import {
   TextArea,
   TextButton,
   TextInput,
+  languageName,
 } from './ui';
 
 export interface WordFormValues {
@@ -20,6 +22,7 @@ export interface WordFormValues {
   partOfSpeech: string;
   notes: string;
   confusableGroup: string;
+  translation: string;
 }
 
 export const emptyWordForm: WordFormValues = {
@@ -29,6 +32,7 @@ export const emptyWordForm: WordFormValues = {
   partOfSpeech: '',
   notes: '',
   confusableGroup: '',
+  translation: '',
 };
 
 const PARTS_OF_SPEECH = ['adjective', 'noun', 'verb', 'adverb', 'phrase'] as const;
@@ -58,6 +62,7 @@ export function WordForm({
   const [showNote, setShowNote] = useState(initial.notes !== '');
   const [error, setError] = useState<string | null>(null);
   const exampleId = useId();
+  const lang = useNativeLanguage();
   const set = <K extends keyof WordFormValues>(key: K, value: WordFormValues[K]) =>
     setValues((v) => ({ ...v, [key]: value }));
 
@@ -76,6 +81,7 @@ export function WordForm({
       partOfSpeech: values.partOfSpeech,
       notes: values.notes,
       confusableGroup: values.confusableGroup,
+      translation: values.translation,
     };
     const parsed = WordInputSchema.safeParse(input);
     if (!parsed.success) {
@@ -110,6 +116,18 @@ export function WordForm({
             value={values.definition}
             onChange={(e) => set('definition', e.target.value)}
             placeholder="e.g. present or found everywhere"
+          />
+        )}
+      </Field>
+      <Field label={`${languageName(lang)} meaning (optional)`}>
+        {(id) => (
+          <TextInput
+            id={id}
+            lang={lang}
+            value={values.translation}
+            onChange={(e) => set('translation', e.target.value)}
+            maxLength={TRANSLATION_MAX}
+            placeholder={lang === 'tr' ? 'e.g. her yerde olan' : undefined}
           />
         )}
       </Field>

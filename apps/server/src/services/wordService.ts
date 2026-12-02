@@ -84,6 +84,7 @@ export async function listWords(query: WordListQuery): Promise<WordDto[]> {
     where.OR = [
       { term: { contains: query.q, mode: 'insensitive' } },
       { definition: { contains: query.q, mode: 'insensitive' } },
+      { translation: { contains: query.q, mode: 'insensitive' } },
     ];
   }
   const words = await prisma.word.findMany({

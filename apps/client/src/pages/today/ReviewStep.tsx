@@ -23,6 +23,7 @@ import {
   Spacer,
   StudyCard,
   TextInput,
+  TranslationRow,
   WordRow,
 } from '../../components/ui';
 import { useHotkeys } from '../../hooks/useHotkeys';
@@ -78,7 +79,7 @@ export function ReviewStep({ cards, progress }: { cards: ReviewCard[]; progress:
   );
 }
 
-interface CardProps {
+export interface CardProps {
   card: ReviewCard;
   busy: boolean;
   onRate: (rating: Rating, extra: RateExtra) => void;
@@ -88,7 +89,7 @@ interface CardProps {
 const retrySuffix = (card: ReviewCard) => (card.isRetry ? ' · Retry' : '');
 
 /** Word → recall the meaning → "Show answer" → definition + example → rating. */
-function RecognitionCard({ card, busy, onRate, error }: CardProps) {
+export function RecognitionCard({ card, busy, onRate, error }: CardProps) {
   const [revealed, setRevealed] = useState(false);
   const shownAt = useRef(performance.now());
   const revealedAfter = useRef(0);
@@ -104,11 +105,11 @@ function RecognitionCard({ card, busy, onRate, error }: CardProps) {
   return (
     <main className="flex flex-1 flex-col gap-5 px-5 pt-6 pb-8">
       <StudyCard label={`Recall the meaning${retrySuffix(card)}`}>
-        <WordRow term={word.term} />
+        <WordRow term={word.term} phonetic={word.phonetic} audioUrl={word.audioUrl} />
         {word.partOfSpeech && <PartOfSpeech>{word.partOfSpeech}</PartOfSpeech>}
         {revealed && (
           <RevealSection>
-            <Definition>{word.definition}</Definition>
+            <Definition translation={word.translation}>{word.definition}</Definition>
             {word.examples.map((example) => (
               <ExampleBox key={example} sentence={example} term={word.term} />
             ))}
@@ -143,7 +144,7 @@ function splitCloze(text: string): [string, string] {
 }
 
 /** Cloze sentence (or definition) → type the word → "Check" → banner → "Continue". */
-function TypeAnswerCard({ card, busy, onRate, error }: CardProps) {
+export function TypeAnswerCard({ card, busy, onRate, error }: CardProps) {
   const [answer, setAnswer] = useState('');
   const [check, setCheck] = useState<AnswerCheck | null>(null);
   const [overridden, setOverridden] = useState(false);
@@ -198,10 +199,14 @@ function TypeAnswerCard({ card, busy, onRate, error }: CardProps) {
               Hint: {word.definition}
               {word.partOfSpeech ? ` (${word.partOfSpeech})` : ''}
             </p>
+            {/* The native meaning would give the answer away: only after checking. */}
+            {check && word.translation && <TranslationRow text={word.translation} />}
           </>
         ) : (
           <>
-            <Definition large>{word.definition}</Definition>
+            <Definition large translation={check ? word.translation : null}>
+              {word.definition}
+            </Definition>
             {word.partOfSpeech && <PartOfSpeech>{word.partOfSpeech}</PartOfSpeech>}
           </>
         )}

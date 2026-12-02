@@ -166,7 +166,7 @@ function SentenceTask({
         <div className="flex flex-col gap-1 rounded-2xl border border-border bg-surface px-4 py-3.5">
           <div className="flex items-center justify-between">
             <span className="font-display text-2xl font-semibold">{first.term}</span>
-            <SpeakerButton text={first.term} iconSize={18} />
+            <SpeakerButton text={first.term} audioUrl={first.audioUrl} iconSize={18} />
           </div>
           <span className="text-sm text-muted">{first.definition}</span>
         </div>

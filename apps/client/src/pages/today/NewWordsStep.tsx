@@ -11,6 +11,7 @@ import {
   FeedbackBanner,
   HighlightedSentence,
   PartOfSpeech,
+  Phonetic,
   RevealSection,
   SessionHeader,
   Spacer,
@@ -196,11 +197,14 @@ function StudyWord({
         <div className="flex items-center justify-between gap-3">
           <div className="flex min-w-0 flex-col gap-1">
             <WordTitle term={word.term} size="xl" />
+            {word.phonetic && <Phonetic>{word.phonetic}</Phonetic>}
             {word.partOfSpeech && <PartOfSpeech>{word.partOfSpeech}</PartOfSpeech>}
           </div>
-          <SpeakerButton text={word.term} variant="filled" />
+          <SpeakerButton text={word.term} audioUrl={word.audioUrl} variant="filled" />
         </div>
-        <Definition large>{word.definition}</Definition>
+        <Definition large translation={word.translation}>
+          {word.definition}
+        </Definition>
         {word.examples.length > 0 && (
           <div className="flex flex-col gap-2">
             <span className="text-[13px] font-semibold text-text-2">Examples</span>
@@ -280,11 +284,11 @@ function RecallWord({
   return (
     <main className="flex flex-1 flex-col gap-5 px-5 pt-6 pb-8">
       <StudyCard label="Recall the meaning">
-        <WordRow term={word.term} />
+        <WordRow term={word.term} phonetic={word.phonetic} audioUrl={word.audioUrl} />
         {word.partOfSpeech && <PartOfSpeech>{word.partOfSpeech}</PartOfSpeech>}
         {revealed && (
           <RevealSection>
-            <Definition>{word.definition}</Definition>
+            <Definition translation={word.translation}>{word.definition}</Definition>
             {word.examples.slice(0, 1).map((example) => (
               <ExampleBox key={example} sentence={example} term={word.term} />
             ))}

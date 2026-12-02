@@ -71,10 +71,10 @@ export function Quiz() {
       {header}
       <main className="flex flex-1 flex-col gap-4 px-5 pt-4 pb-8">
         <StudyCard label="Recall the meaning" spacing="compact">
-          <WordRow term={word.term} size="md" />
+          <WordRow term={word.term} size="md" phonetic={word.phonetic} audioUrl={word.audioUrl} />
           {revealed && (
             <RevealSection>
-              <Definition>{word.definition}</Definition>
+              <Definition translation={word.translation}>{word.definition}</Definition>
               {word.examples.slice(0, 1).map((example) => (
                 <ExampleBox key={example} sentence={example} term={word.term} />
               ))}

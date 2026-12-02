@@ -20,9 +20,11 @@ export {
   ExampleBox,
   HighlightedSentence,
   PartOfSpeech,
+  Phonetic,
   RevealSection,
   StudyCard,
   WordRow,
   WordTitle,
 } from './StudyCard';
 export { TabBar } from './TabBar';
+export { TranslationRow, languageName } from './TranslationRow';
