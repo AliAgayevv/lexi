@@ -5,9 +5,11 @@ import {
   SENTENCE_TEXT,
   WORDS,
   SUGGESTIONS,
+  practice,
   sentenceFeedback,
   settings,
   todayCloze,
+  todayDone,
   todayNewWords,
   todayReview,
   todaySentences,
@@ -42,6 +44,7 @@ async function mockApi(page: Page, { today = todayStart, signedIn = true }: Mock
       }
       if (key === 'GET /api/auth/me') return json(route, { authenticated: true });
       if (key === 'GET /api/session/today') return json(route, today);
+      if (key === 'GET /api/session/practice') return json(route, practice);
       if (key === 'GET /api/settings') return json(route, settings);
       if (key === 'GET /api/usage') return json(route, usage);
       if (key === 'GET /api/words') return json(route, wordList);
@@ -146,6 +149,27 @@ test('5 New word + quick recall', async ({ page }) => {
   await page.getByRole('button', { name: 'Show answer' }).click();
   await expect(page.getByRole('button', { name: 'Knew it' })).toBeVisible();
   await shot(page, '5-new-word-recall');
+});
+
+test('Practice after the day is done (repeatable)', async ({ page }) => {
+  await mockApi(page, { today: todayDone });
+  await page.goto('/');
+  await expect(page.getByText('Done for today.')).toBeVisible();
+  await page.getByRole('link', { name: "Practice today's words" }).click();
+  for (let round = 1; round <= 2; round++) {
+    await expect(page.getByText(`Round ${round} · 2 left`)).toBeVisible();
+    // Miss the first word once: it comes back at the end of the round.
+    await page.getByRole('button', { name: 'Show answer' }).click();
+    await page.getByRole('button', { name: 'Not yet' }).click();
+    for (let i = 0; i < 2; i++) {
+      await page.getByRole('button', { name: 'Show answer' }).click();
+      await page.getByRole('button', { name: 'Knew it' }).click();
+    }
+    await expect(page.getByText(`Round ${round} done`)).toBeVisible();
+    await expect(page.getByText('1 of 2 words on the first try.')).toBeVisible();
+    if (round === 1) await shot(page, 'practice-done');
+    if (round === 1) await page.getByRole('button', { name: 'Practice again' }).click();
+  }
 });
 
 test('6 Add word', async ({ page }) => {

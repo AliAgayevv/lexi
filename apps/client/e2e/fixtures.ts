@@ -1,4 +1,5 @@
 import type {
+  PracticeResponse,
   RatingPreviews,
   SentenceFeedbackResponse,
   SentenceWord,
@@ -293,6 +294,26 @@ export const todayNewWords: TodayResponse = {
     WORDS.scrutinize,
     WORDS.inevitable,
   ],
+};
+
+/** Everything done: the Done card with its practice button. */
+export const todayDone: TodayResponse = {
+  ...baseToday,
+  step: 'DONE',
+  progress: {
+    reviewsDone: 0,
+    reviewsLeft: 0,
+    sentencesDone: 0,
+    sentencesLeft: 0,
+    newDone: 2,
+    newLeft: 0,
+  },
+};
+
+/** Today's studied words for practice. */
+export const practice: PracticeResponse = {
+  day: '2026-12-02',
+  words: [WORDS.ubiquitous, WORDS.candid],
 };
 
 export const settings: SettingsResponse = {

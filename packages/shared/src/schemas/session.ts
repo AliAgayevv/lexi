@@ -97,3 +97,13 @@ export const IntroduceBodySchema = z.object({
     .max(200),
 });
 export type IntroduceBody = z.infer<typeof IntroduceBodySchema>;
+
+/**
+ * Every word studied today (reviews, sentences, new words) for free practice. Practice is
+ * client-only: it never logs a rating or touches the FSRS schedule, so it can be repeated.
+ */
+export const PracticeResponseSchema = z.object({
+  day: z.string(),
+  words: z.array(WordCardSchema),
+});
+export type PracticeResponse = z.infer<typeof PracticeResponseSchema>;

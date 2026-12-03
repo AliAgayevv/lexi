@@ -1,6 +1,7 @@
 import {
   ERROR_CODES,
   type IntroduceBody,
+  type PracticeResponse,
   type RatingPreviews,
   type ReviewCard,
   type SentenceWord,
@@ -234,6 +235,39 @@ export async function getToday(now = new Date()): Promise<TodayResponse> {
     newWords: effectiveStep === 'NEW_WORDS' ? pickedWords.map(toWordCard) : [],
     queueSize,
   };
+}
+
+/**
+ * Today's studied words for free practice: sentence-task words, words rated today and words
+ * introduced today, in the order they were met. Read-only; practice ratings are never sent.
+ */
+export async function getPracticeWords(now = new Date()): Promise<PracticeResponse> {
+  const ctx = await dayContext(now);
+  const reviewDay = dayToDb(ctx.day);
+  const session = await prisma.dailySession.findUnique({ where: { day: reviewDay } });
+  const logs = await prisma.reviewLog.findMany({
+    where: { reviewDay },
+    select: { wordId: true },
+    orderBy: { reviewedAt: 'asc' },
+  });
+  const introduced = session
+    ? await prisma.word.findMany({
+        where: { introducedInSessionId: session.id },
+        select: { id: true },
+        orderBy: { introducedAt: 'asc' },
+      })
+    : [];
+  const ids = [
+    ...new Set([
+      ...(session?.sentenceWordIds ?? []),
+      ...logs.map((l) => l.wordId),
+      ...introduced.map((w) => w.id),
+    ]),
+  ];
+  const words = await prisma.word.findMany({
+    where: { id: { in: ids }, status: { not: 'QUEUED' } },
+  });
+  return { day: ctx.day, words: byIdOrder(words, ids).map(toWordCard) };
 }
 
 /**

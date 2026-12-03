@@ -141,6 +141,11 @@ function DoneCard({ data }: { data: TodayResponse }) {
         {plural(p.newDone, 'new word')}
       </p>
       <p className="m-0 text-sm text-muted">Your words will come back when they are due.</p>
+      {p.reviewsDone + p.sentencesDone + p.newDone > 0 && (
+        <ButtonLink to="/practice" variant="secondary" className="mt-2">
+          Practice today's words
+        </ButtonLink>
+      )}
       {data.queueSize < 6 && (
         <p className="m-0 text-sm text-text-2">
           Only {plural(data.queueSize, 'word')} left in your queue.{' '}

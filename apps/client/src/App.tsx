@@ -9,6 +9,7 @@ import { Login } from './pages/Login';
 import { NotFound } from './pages/NotFound';
 import { Quiz } from './pages/Quiz';
 import { Settings } from './pages/Settings';
+import { PracticePage } from './pages/today/PracticePage';
 import { SessionPage } from './pages/today/SessionPage';
 import { TodayPage } from './pages/today/TodayPage';
 import { WordList } from './pages/WordList';
@@ -43,6 +44,7 @@ const router = createBrowserRouter([
         element: <PlainLayout />,
         children: [
           { path: 'session', element: <SessionPage /> },
+          { path: 'practice', element: <PracticePage /> },
           { path: 'quiz/:wordId', element: <Quiz /> },
           { path: 'settings', element: <Settings /> },
           { path: 'words/:id/edit', element: <EditWord /> },

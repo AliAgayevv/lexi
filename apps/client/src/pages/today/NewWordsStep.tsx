@@ -40,7 +40,7 @@ type Progress = z.infer<typeof ProgressSchema>;
 
 const storageKey = (day: string) => `lexi:new-words:${day}`;
 
-function shuffle<T>(items: readonly T[]): T[] {
+export function shuffle<T>(items: readonly T[]): T[] {
   const out = [...items];
   for (let i = out.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
@@ -253,7 +253,7 @@ function StudyWord({
 }
 
 /** Same card as a Review, but two answers and no FSRS rating. */
-function RecallWord({
+export function RecallWord({
   word,
   busy,
   onAnswer,

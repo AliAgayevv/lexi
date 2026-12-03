@@ -4,6 +4,7 @@ import {
   BulkDuplicateCheckResponseSchema,
   DuplicateCheckResponseSchema,
   MeResponseSchema,
+  PracticeResponseSchema,
   QuizResponseSchema,
   ReviewResponseSchema,
   SentenceFeedbackResponseSchema,
@@ -34,6 +35,7 @@ export const keys = {
   settings: ['settings'] as const,
   usage: ['usage'] as const,
   quiz: (wordId: string) => ['quiz', wordId] as const,
+  practice: ['practice'] as const,
 };
 
 // --- auth ---------------------------------------------------------------
@@ -72,6 +74,15 @@ export function useToday() {
     queryFn: () => api(TodayResponseSchema, '/api/session/today'),
     // The day can roll over while the app stays open.
     refetchOnWindowFocus: true,
+  });
+}
+
+/** Today's studied words for free practice (read-only, nothing is rated). */
+export function usePractice() {
+  return useQuery({
+    queryKey: keys.practice,
+    queryFn: () => api(PracticeResponseSchema, '/api/session/practice'),
+    staleTime: 0,
   });
 }
 
