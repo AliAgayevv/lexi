@@ -1,22 +1,33 @@
 import { LoaderCircle, Sparkles, X } from 'lucide-react';
 import { useId, useState, type FormEvent, type ReactNode } from 'react';
 import {
+  COLLOCATION_NOTE_MAX,
+  CONTEXT_SENTENCE_MAX,
+  ENTRY_TYPE_LABELS,
+  ENTRY_TYPES,
   FREQUENCY_HINT,
+  ORIGIN_MAX,
+  SOURCE_TITLE_MAX,
+  SOURCE_TYPE_LABELS,
+  SOURCE_TYPES,
   TRANSLATION_MAX,
   WordInputSchema,
   type DefinitionSource,
+  type EntryType,
+  type SourceType,
   type SimilarWord,
   type WordInput,
   type WordSuggestResult,
 } from '@lexi/shared';
 import { errorMessage } from '../api/http';
-import { suggestWords, useSettings } from '../api/queries';
+import { suggestWords, useSettings, useSourceTitles } from '../api/queries';
 import { useFrequencyBand } from '../hooks/useFrequencyBand';
 import { useNativeLanguage } from '../hooks/useNativeLanguage';
 import { SimilarPrompt } from './SimilarPrompt';
 import { SourceTag } from './SourceTag';
 import {
   Button,
+  CollocationInput,
   FeedbackBanner,
   Field,
   FieldLabel,
@@ -37,6 +48,15 @@ export interface WordFormValues {
   notes: string;
   confusableGroup: string;
   translation: string;
+  entryType: EntryType;
+  /** IDIOM only. */
+  origin: string;
+  collocations: string[];
+  /** Filled = a key collocation differs in the native language (l1Mismatch). */
+  collocationNote: string;
+  sourceType: SourceType | '';
+  sourceTitle: string;
+  contextSentence: string;
   /** Kept from a suggestion (dictionary), saved with the word; not editable here. */
   phonetic?: string | null;
   audioUrl?: string | null;
@@ -51,6 +71,13 @@ export const emptyWordForm: WordFormValues = {
   notes: '',
   confusableGroup: '',
   translation: '',
+  entryType: 'WORD',
+  origin: '',
+  collocations: [],
+  collocationNote: '',
+  sourceType: '',
+  sourceTitle: '',
+  contextSentence: '',
 };
 
 /** An existing word to put into the new word's similar-word group once it is saved. */
@@ -68,6 +95,10 @@ interface Filled {
   translation?: string;
   partOfSpeech?: string;
   notes?: string;
+  entryType?: EntryType;
+  origin?: string;
+  collocationNote?: string;
+  collocations?: string[];
   examples: string[];
 }
 
@@ -109,6 +140,12 @@ export function WordForm({
 }: Props) {
   const [values, setValues] = useState<WordFormValues>(initial);
   const [showNote, setShowNote] = useState(initial.notes !== '');
+  const [showSource, setShowSource] = useState(
+    initial.sourceTitle !== '' || initial.contextSentence !== '' || initial.sourceType !== '',
+  );
+  const sourceTitles = useSourceTitles(showSource);
+  const titleListId = useId();
+  const collocationsLabelId = useId();
   const [error, setError] = useState<string | null>(null);
   const [applied, setApplied] = useState<Applied | null>(null);
   const [suggesting, setSuggesting] = useState(false);
@@ -120,7 +157,7 @@ export function WordForm({
   const lang = useNativeLanguage();
   const settings = useSettings();
   const canSuggest = suggest !== undefined && settings.data?.aiConfigured === true;
-  const band = useFrequencyBand(values.term);
+  const band = useFrequencyBand(values.term, values.entryType);
 
   const set = <K extends keyof WordFormValues>(key: K, value: WordFormValues[K]) =>
     setValues((v) => ({ ...v, [key]: value }));
@@ -150,6 +187,20 @@ export function WordForm({
         next.partOfSpeech = filled.partOfSpeech = s.partOfSpeech;
       }
       if (s.note && untouched(v.notes, prev.notes)) next.notes = filled.notes = s.note;
+      if (v.entryType === (prev.entryType ?? initial.entryType)) {
+        next.entryType = filled.entryType = s.entryType;
+      }
+      if (s.origin && untouched(v.origin, prev.origin)) next.origin = filled.origin = s.origin;
+      if (
+        s.collocations.length > 0 &&
+        (v.collocations.length === 0 ||
+          v.collocations.join('|') === (prev.collocations ?? []).join('|'))
+      ) {
+        next.collocations = filled.collocations = s.collocations;
+      }
+      if (s.collocationNote && untouched(v.collocationNote, prev.collocationNote)) {
+        next.collocationNote = filled.collocationNote = s.collocationNote;
+      }
       if (s.translation && untouched(v.translation, prev.translation)) {
         next.translation = filled.translation = s.translation;
       }
@@ -238,6 +289,15 @@ export function WordForm({
       notes: values.notes,
       confusableGroup: values.confusableGroup,
       translation: values.translation,
+      entryType: values.entryType,
+      origin: values.entryType === 'IDIOM' ? values.origin : null,
+      collocations: values.collocations,
+      collocationNote: values.collocationNote,
+      // The note is what says "built differently in my language".
+      l1Mismatch: values.collocationNote.trim() !== '' && values.collocations.length > 0,
+      sourceType: values.sourceType === '' ? null : values.sourceType,
+      sourceTitle: values.sourceTitle,
+      contextSentence: values.contextSentence,
       ...(values.phonetic ? { phonetic: values.phonetic } : {}),
       ...(values.audioUrl ? { audioUrl: values.audioUrl } : {}),
       // A definition still as suggested keeps its source; anything else typed is manual.
@@ -435,7 +495,50 @@ export function WordForm({
         </TextButton>
       )}
 
+      <div className="flex flex-col gap-1.5">
+        <span id={collocationsLabelId} className="text-sm font-medium text-text-2">
+          Collocations (optional, up to 3)
+        </span>
+        <CollocationInput
+          labelId={collocationsLabelId}
+          value={values.collocations}
+          onChange={(next) => set('collocations', next)}
+        />
+      </div>
+      {values.collocations.length > 0 && (
+        <Field
+          label={`Different in ${languageName(lang)}? (optional)`}
+          hint="Only if a collocation is built differently in your language. Adds a “complete the phrase” card later."
+        >
+          {(id) => (
+            <TextInput
+              id={id}
+              value={values.collocationNote}
+              onChange={(e) => set('collocationNote', e.target.value)}
+              maxLength={COLLOCATION_NOTE_MAX}
+              placeholder="e.g. make a decision — not “give a decision”"
+              size="sm"
+            />
+          )}
+        </Field>
+      )}
+
       <div className="grid grid-cols-2 gap-2.5">
+        <Field label="Type">
+          {(id) => (
+            <Select
+              id={id}
+              value={values.entryType}
+              onChange={(e) => set('entryType', e.target.value as EntryType)}
+            >
+              {ENTRY_TYPES.map((t) => (
+                <option key={t} value={t}>
+                  {ENTRY_TYPE_LABELS[t]}
+                </option>
+              ))}
+            </Select>
+          )}
+        </Field>
         <Field label="Part of speech">
           {(id) => (
             <Select
@@ -452,19 +555,36 @@ export function WordForm({
             </Select>
           )}
         </Field>
-        <Field label="Similar-word group">
+      </div>
+      {values.entryType === 'IDIOM' && (
+        <Field
+          label="Origin (optional)"
+          hint="The literal image behind the idiom — only if it is well established."
+        >
           {(id) => (
-            <TextInput
+            <TextArea
               id={id}
-              value={values.confusableGroup}
-              onChange={(e) => set('confusableGroup', e.target.value)}
-              autoCapitalize="none"
-              placeholder="optional"
-              size="sm"
+              rows={2}
+              value={values.origin}
+              onChange={(e) => set('origin', e.target.value)}
+              maxLength={ORIGIN_MAX}
+              placeholder="e.g. new sailors had to learn which rope does what"
             />
           )}
         </Field>
-      </div>
+      )}
+      <Field label="Similar-word group">
+        {(id) => (
+          <TextInput
+            id={id}
+            value={values.confusableGroup}
+            onChange={(e) => set('confusableGroup', e.target.value)}
+            autoCapitalize="none"
+            placeholder="optional"
+            size="sm"
+          />
+        )}
+      </Field>
       <p className="-mt-1 mb-0 text-[13px] leading-[1.45] text-muted">
         Words in the same group are never introduced on the same day.
       </p>
@@ -476,6 +596,64 @@ export function WordForm({
           onIgnore={() => setDecided((d) => ({ ...d, [s.id]: 'ignored' }))}
         />
       ))}
+
+      {showSource ? (
+        <fieldset className="m-0 flex flex-col gap-3 rounded-2xl border border-border p-4">
+          <legend className="px-1 text-sm font-semibold text-text-2">Where did you find it?</legend>
+          <div className="grid grid-cols-[2fr_3fr] gap-2.5">
+            <Field label="Type">
+              {(id) => (
+                <Select
+                  id={id}
+                  value={values.sourceType}
+                  onChange={(e) => set('sourceType', e.target.value as SourceType | '')}
+                >
+                  <option value="">—</option>
+                  {SOURCE_TYPES.map((t) => (
+                    <option key={t} value={t}>
+                      {SOURCE_TYPE_LABELS[t]}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </Field>
+            <Field label="Title">
+              {(id) => (
+                <TextInput
+                  id={id}
+                  list={titleListId}
+                  value={values.sourceTitle}
+                  onChange={(e) => set('sourceTitle', e.target.value)}
+                  maxLength={SOURCE_TITLE_MAX}
+                  placeholder="e.g. Succession"
+                  size="sm"
+                />
+              )}
+            </Field>
+          </div>
+          <datalist id={titleListId}>
+            {(sourceTitles.data?.recent ?? []).map((t) => (
+              <option key={t} value={t} />
+            ))}
+          </datalist>
+          <Field label="Original sentence">
+            {(id) => (
+              <TextArea
+                id={id}
+                rows={2}
+                value={values.contextSentence}
+                onChange={(e) => set('contextSentence', e.target.value)}
+                maxLength={CONTEXT_SENTENCE_MAX}
+                placeholder="The sentence where you met the word"
+              />
+            )}
+          </Field>
+        </fieldset>
+      ) : (
+        <TextButton className="-mt-2" onClick={() => setShowSource(true)}>
+          + Where did you find it?
+        </TextButton>
+      )}
 
       {children}
       {error && (

@@ -14,14 +14,14 @@ import type {
 } from './AiProvider.js';
 import {
   SENTENCE_FEEDBACK_SYSTEM_PROMPT,
-  WORD_SUGGEST_SYSTEM_PROMPT,
   buildSentenceFeedbackPrompt,
   buildWordSuggestPrompt,
+  wordSuggestSystemPrompt,
 } from './prompts.js';
 
 const SENTENCE_MAX_TOKENS = 1000;
 /** Word suggestions: a base plus a budget per term. */
-export const suggestMaxTokens = (terms: number) => 400 + 250 * terms;
+export const suggestMaxTokens = (terms: number) => 400 + 350 * terms;
 /** Don't start a retry with less time than this left in the overall budget. */
 const MIN_RETRY_BUDGET_MS = 3000;
 
@@ -99,7 +99,7 @@ export class AnthropicProvider implements AiProvider {
   ): Promise<SuggestResult> {
     const expected = input.terms.map((t) => normalizeTerm(t.term));
     const result = await this.structured({
-      system: WORD_SUGGEST_SYSTEM_PROMPT,
+      system: wordSuggestSystemPrompt(input.nativeLanguage),
       prompt: buildWordSuggestPrompt(input),
       maxTokens: suggestMaxTokens(input.terms.length),
       schema: WordSuggestionsModelSchema,

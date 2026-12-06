@@ -21,6 +21,11 @@ const card = (term: string, over: Partial<WordSuggestionModel> = {}): WordSugges
   senseNote: null,
   translation: 'etkilemek',
   confusableWith: [],
+  entryType: 'WORD',
+  collocations: [],
+  l1Mismatch: false,
+  collocationNote: null,
+  origin: null,
   ...over,
 });
 

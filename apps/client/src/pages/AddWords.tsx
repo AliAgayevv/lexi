@@ -153,8 +153,11 @@ interface Row {
   definition: string;
   example: string;
   translation: string;
+  sourceTitle: string | null;
   phonetic: string | null;
   audioUrl: string | null;
+  /** Type, collocations, L1 note and origin from "Fill missing". */
+  extras: Partial<WordInput>;
   /** Set when "Fill missing" filled this row; the row is then editable. */
   suggested: { source: WordSuggestResult['source']; definition: string } | null;
   /** The suggestion found nothing for this term (typo?). */
@@ -172,6 +175,8 @@ function toInput(r: Row): WordInput {
     definition: r.definition.trim(),
     examples: [r.example.trim()],
     translation: r.translation,
+    ...r.extras,
+    ...(r.sourceTitle ? { sourceTitle: r.sourceTitle, sourceType: 'OTHER' as const } : {}),
     ...(r.phonetic ? { phonetic: r.phonetic } : {}),
     ...(r.audioUrl ? { audioUrl: r.audioUrl } : {}),
     definitionSource,
@@ -211,6 +216,7 @@ function BulkWords() {
         definition: w.definition,
         example: w.examples[0] ?? '',
         translation: w.translation ?? '',
+        sourceTitle: w.sourceTitle,
       })),
       ...parsed.incomplete.map((w) => ({
         line: w.line,
@@ -218,6 +224,7 @@ function BulkWords() {
         definition: w.definition ?? '',
         example: w.example ?? '',
         translation: w.translation ?? '',
+        sourceTitle: w.sourceTitle,
       })),
     ];
     base.sort((a, b) => a.line - b.line);
@@ -236,6 +243,7 @@ function BulkWords() {
           ...r,
           key: `${i}:${r.term}`,
           phonetic: null,
+          extras: {},
           audioUrl: null,
           suggested: null,
           notFound: false,
@@ -446,6 +454,13 @@ function collect(batch: Row[], results: WordSuggestResult[], updates: Map<string
       definition,
       example: row.example || (s.examples[0] ?? ''),
       translation: row.translation || (s.translation ?? ''),
+      extras: {
+        entryType: s.entryType,
+        collocations: s.collocations,
+        l1Mismatch: s.l1Mismatch,
+        collocationNote: s.collocationNote,
+        origin: s.origin,
+      },
       phonetic: res.phonetic,
       audioUrl: res.audioUrl,
       suggested: { source: res.source, definition: s.definition },
@@ -474,6 +489,7 @@ function PreviewRow({
             <span className="truncate text-[13px] text-muted">
               {row.definition}
               {row.translation && ` · ${row.translation}`}
+              {row.sourceTitle && ` · ${row.sourceTitle}`}
             </span>
           )}
           {row.suggested && <SourceTag source={row.suggested.source} />}

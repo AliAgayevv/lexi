@@ -180,3 +180,11 @@ export const BulkDuplicateCheckResponseSchema = z.object({
   ),
 });
 export type BulkDuplicateCheckResponse = z.infer<typeof BulkDuplicateCheckResponseSchema>;
+
+export const SourceTitlesResponseSchema = z.object({
+  /** The 10 most recently used titles (Add form autocomplete). */
+  recent: z.array(z.string()),
+  /** Every title in use, A–Z (word list filter). */
+  all: z.array(z.string()),
+});
+export type SourceTitlesResponse = z.infer<typeof SourceTitlesResponseSchema>;

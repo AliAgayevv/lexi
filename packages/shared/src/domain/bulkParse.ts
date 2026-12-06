@@ -1,4 +1,4 @@
-import { TRANSLATION_MAX } from '../schemas/words.js';
+import { SOURCE_TITLE_MAX, TRANSLATION_MAX } from '../schemas/words.js';
 import { normalizeTerm } from './text.js';
 
 export interface BulkWord {
@@ -9,6 +9,8 @@ export interface BulkWord {
   examples: string[];
   /** Optional 4th column: native-language meaning. */
   translation: string | null;
+  /** Optional 5th column: where the word was found (source type defaults to OTHER). */
+  sourceTitle: string | null;
 }
 
 export interface BulkParseError {
@@ -23,6 +25,7 @@ export interface BulkIncomplete {
   definition: string | null;
   example: string | null;
   translation: string | null;
+  sourceTitle: string | null;
 }
 
 export interface BulkParseResult {
@@ -31,11 +34,13 @@ export interface BulkParseResult {
   errors: BulkParseError[];
 }
 
-export const BULK_FORMAT = 'word | definition | example | turkish';
+export const BULK_FORMAT = 'word | definition | example | turkish | source title';
+const MAX_COLUMNS = 5;
 
 /**
- * Parses bulk input, one word per line: `word | definition | example | turkish`.
- * The 4th column (native-language meaning) is optional. Lines without a definition or
+ * Parses bulk input, one word per line: `word | definition | example | turkish | source title`.
+ * The 4th column (native-language meaning) and the 5th (source title) are optional; leave
+ * the 4th empty to give only a title (`word | definition | example | | Dune`). Lines without a definition or
  * example (e.g. just a term) go to `incomplete`, to be filled by suggestions. Blank lines and lines starting
  * with `#` are ignored. Line numbers are 1-based.
  */
@@ -49,16 +54,25 @@ export function parseBulkLines(input: string): BulkParseResult {
     if (line === '' || line.startsWith('#')) return;
     const lineNo = index + 1;
     const parts = line.split('|').map((p) => p.trim());
-    const [term = '', definition = '', example = '', translation = ''] = parts;
+    const [term = '', definition = '', example = '', translation = '', sourceTitle = ''] = parts;
 
-    if (parts.length > 4) {
-      return errors.push({ line: lineNo, message: `Use at most 4 columns: ${BULK_FORMAT}` });
+    if (parts.length > MAX_COLUMNS) {
+      return errors.push({
+        line: lineNo,
+        message: `Use at most ${MAX_COLUMNS} columns: ${BULK_FORMAT}`,
+      });
     }
     if (term === '') return errors.push({ line: lineNo, message: 'Missing term' });
     if (translation.length > TRANSLATION_MAX) {
       return errors.push({
         line: lineNo,
         message: `Meaning is longer than ${TRANSLATION_MAX} characters`,
+      });
+    }
+    if (sourceTitle.length > SOURCE_TITLE_MAX) {
+      return errors.push({
+        line: lineNo,
+        message: `Source title is longer than ${SOURCE_TITLE_MAX} characters`,
       });
     }
     if (definition === '' || example === '') {
@@ -68,6 +82,7 @@ export function parseBulkLines(input: string): BulkParseResult {
         definition: definition || null,
         example: example || null,
         translation: translation || null,
+        sourceTitle: sourceTitle || null,
       });
     }
     words.push({
@@ -76,6 +91,7 @@ export function parseBulkLines(input: string): BulkParseResult {
       definition,
       examples: [example],
       translation: translation || null,
+      sourceTitle: sourceTitle || null,
     });
     return undefined;
   });

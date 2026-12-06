@@ -29,6 +29,10 @@ wordsRouter.get('/check', async (req, res) => {
   res.json(await words.findDuplicates(term));
 });
 
+wordsRouter.get('/source-titles', async (_req, res) => {
+  res.json(await words.sourceTitles());
+});
+
 wordsRouter.post('/check-bulk', async (req, res) => {
   const { terms } = parse(BulkDuplicateCheckBodySchema, req.body);
   res.json(await words.findDuplicatesBulk(terms));

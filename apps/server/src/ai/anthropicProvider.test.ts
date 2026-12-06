@@ -137,6 +137,11 @@ describe('AnthropicProvider.suggestWordFields', () => {
     senseNote: null,
     translation: 'etkilemek',
     confusableWith: [],
+    entryType: 'WORD',
+    collocations: [],
+    l1Mismatch: false,
+    collocationNote: null,
+    origin: null,
   });
   const suggestInput = {
     terms: [
@@ -144,16 +149,17 @@ describe('AnthropicProvider.suggestWordFields', () => {
       { term: 'deter', candidates: [] },
     ],
     translateTo: 'Turkish',
+    nativeLanguage: 'Turkish',
   };
 
-  it('uses 400 + 250 max tokens per term and the low-effort settings', async () => {
+  it('uses 400 + 350 max tokens per term and the low-effort settings', async () => {
     const { provider, parse } = providerWith(
       reply({ suggestions: [suggestion('affect'), suggestion('deter')] }),
     );
     const result = await provider.suggestWordFields(suggestInput, { maxAttempts: 2 });
     expect(result.ok).toBe(true);
     expect(parse.mock.calls[0]?.[0]).toMatchObject({
-      max_tokens: 900,
+      max_tokens: 1100,
       thinking: { type: 'disabled' },
       output_config: { effort: 'low' },
     });

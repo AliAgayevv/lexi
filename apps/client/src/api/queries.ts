@@ -9,6 +9,7 @@ import {
   ReviewResponseSchema,
   SentenceFeedbackResponseSchema,
   SettingsResponseSchema,
+  SourceTitlesResponseSchema,
   TodayResponseSchema,
   UsageResponseSchema,
   WordListResponseSchema,
@@ -36,6 +37,7 @@ export const keys = {
   usage: ['usage'] as const,
   quiz: (wordId: string) => ['quiz', wordId] as const,
   practice: ['practice'] as const,
+  sourceTitles: ['words', 'source-titles'] as const,
 };
 
 // --- auth ---------------------------------------------------------------
@@ -130,6 +132,8 @@ function wordsPath(q: WordListQuery): string {
   const params = new URLSearchParams();
   if (q.q) params.set('q', q.q);
   if (q.status) params.set('status', q.status);
+  if (q.entryType) params.set('entryType', q.entryType);
+  if (q.sourceTitle) params.set('sourceTitle', q.sourceTitle);
   const s = params.toString();
   return s ? `/api/words?${s}` : '/api/words';
 }
@@ -146,6 +150,15 @@ export function useWord(id: string) {
   return useQuery({
     queryKey: keys.word(id),
     queryFn: () => api(WordResponseSchema, `/api/words/${encodeURIComponent(id)}`),
+  });
+}
+
+/** Titles of word sources: recent ones for autocomplete, all for the list filter. */
+export function useSourceTitles(enabled = true) {
+  return useQuery({
+    queryKey: keys.sourceTitles,
+    queryFn: () => api(SourceTitlesResponseSchema, '/api/words/source-titles'),
+    enabled,
   });
 }
 

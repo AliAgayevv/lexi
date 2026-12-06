@@ -57,6 +57,8 @@ export interface SuggestInput {
   terms: readonly SuggestTerm[];
   /** Language name for the translation (e.g. "Turkish"), or null to leave it empty. */
   translateTo: string | null;
+  /** Language name for the collocation-mismatch check (e.g. "Turkish"), or null to skip it. */
+  nativeLanguage: string | null;
 }
 
 export type SuggestResult =

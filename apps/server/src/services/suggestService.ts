@@ -59,6 +59,7 @@ export async function buildSuggestions(
   deps: SuggestDeps,
   terms: readonly string[],
   translateTo: string | null,
+  nativeLanguage: string | null = null,
 ): Promise<{ results: WordSuggestResult[] | null; usage: AiUsage }> {
   const entries: (DictionaryEntry | null)[] = await Promise.all(
     terms.map(async (term) => {
@@ -87,6 +88,7 @@ export async function buildSuggestions(
         })),
       })),
       translateTo,
+      nativeLanguage,
     },
     { maxAttempts: 2 },
   );
@@ -100,6 +102,7 @@ export async function buildSuggestions(
       ? suggestionFromModel(
           raw,
           own.map((c) => c.term),
+          { l1: nativeLanguage !== null },
         )
       : null;
     const byTerm = new Map(own.map((c) => [normalizeTerm(c.term), c]));
@@ -152,6 +155,7 @@ export async function suggestWords(
     { provider: aiProvider, lookup: dict ? (t) => dict.lookup(t) : null, words },
     terms,
     settings.suggestTranslation ? languageName(settings.nativeLanguage) : null,
+    languageName(settings.nativeLanguage),
   );
   await recordAiCalls('WORD_SUGGEST', ctx.day, usage, terms.length);
   if (!results) {

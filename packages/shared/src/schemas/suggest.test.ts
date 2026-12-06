@@ -12,6 +12,11 @@ const raw = (over: Partial<WordSuggestionModel> = {}): WordSuggestionModel => ({
   senseNote: '',
   translation: 'etkilemek',
   confusableWith: [],
+  entryType: 'WORD',
+  collocations: [],
+  l1Mismatch: false,
+  collocationNote: null,
+  origin: null,
   ...over,
 });
 
@@ -69,5 +74,72 @@ describe('WordInputSchema.translation', () => {
 
   it('rejects more than 60 characters', () => {
     expect(WordInputSchema.safeParse({ ...base, translation: 'k'.repeat(61) }).success).toBe(false);
+  });
+});
+
+describe('collocations, L1 mismatch and origin', () => {
+  it('cleans collocations: trims, dedupes, drops long ones, keeps 3', () => {
+    const s = suggestionFromModel(
+      raw({
+        collocations: [
+          ' affect  deeply ',
+          'affect deeply',
+          'x'.repeat(41),
+          'adversely affect',
+          'affect sb',
+          'one more',
+        ],
+      }),
+      [],
+    );
+    expect(s?.collocations).toEqual(['affect deeply', 'adversely affect', 'affect sb']);
+  });
+
+  it('keeps an L1 mismatch only with a note and a collocation', () => {
+    const note = "make a decision — not 'give a decision' (Turkish: karar vermek)";
+    const ok = suggestionFromModel(
+      raw({ collocations: ['make a decision'], l1Mismatch: true, collocationNote: note }),
+      [],
+    );
+    expect(ok?.l1Mismatch).toBe(true);
+    expect(ok?.collocationNote).toBe(note);
+
+    expect(
+      suggestionFromModel(raw({ collocations: ['make a decision'], l1Mismatch: true }), [])
+        ?.l1Mismatch,
+    ).toBe(false);
+    expect(
+      suggestionFromModel(raw({ l1Mismatch: true, collocationNote: note }), [])?.l1Mismatch,
+    ).toBe(false);
+    const long = suggestionFromModel(
+      raw({
+        collocations: ['make a decision'],
+        l1Mismatch: true,
+        collocationNote: 'x'.repeat(121),
+      }),
+      [],
+    );
+    expect(long?.l1Mismatch).toBe(false);
+    expect(long?.collocationNote).toBeNull();
+  });
+
+  it('drops the L1 fields when there is no native language', () => {
+    const s = suggestionFromModel(
+      raw({ collocations: ['make a decision'], l1Mismatch: true, collocationNote: 'note' }),
+      [],
+      { l1: false },
+    );
+    expect(s?.l1Mismatch).toBe(false);
+    expect(s?.collocationNote).toBeNull();
+  });
+
+  it('keeps an origin only for idioms and within 30 words / 200 chars', () => {
+    const origin = 'new sailors had to learn which rope does what';
+    expect(suggestionFromModel(raw({ entryType: 'IDIOM', origin }), [])?.origin).toBe(origin);
+    expect(suggestionFromModel(raw({ entryType: 'WORD', origin }), [])?.origin).toBeNull();
+    expect(
+      suggestionFromModel(raw({ entryType: 'IDIOM', origin: 'word '.repeat(31) }), [])?.origin,
+    ).toBeNull();
+    expect(suggestionFromModel(raw({ entryType: 'IDIOM', origin: '  ' }), [])?.origin).toBeNull();
   });
 });

@@ -50,6 +50,11 @@ const response: WordSuggestResponse = {
         senseNote: null,
         translation: 'köpük',
         confusableWith: ['ladder'],
+        entryType: 'WORD',
+        collocations: [],
+        l1Mismatch: false,
+        collocationNote: null,
+        origin: null,
       },
       phonetic: '/ˈlæðɚ/',
       audioUrl: null,
@@ -133,6 +138,47 @@ describe('WordForm suggestions', () => {
     expect(onSubmit).toHaveBeenCalledWith(
       expect.objectContaining({ definitionSource: 'DICTIONARY_AI', translation: 'köpük' }),
       [{ id: 'w-ladder', group: 'ladder/lather' }],
+    );
+  });
+
+  it('fills type, collocations, the L1 note and an idiom origin, and saves them', async () => {
+    const base = response.results[0];
+    if (!base?.suggestion) throw new Error('fixture');
+    suggestWords.mockResolvedValue({
+      ...response,
+      results: [
+        {
+          ...base,
+          similar: [],
+          suggestion: {
+            ...base.suggestion,
+            confusableWith: [],
+            entryType: 'IDIOM',
+            collocations: ['work up a lather'],
+            l1Mismatch: true,
+            collocationNote: "work up a lather — not 'make a lather'",
+            origin: 'a horse sweating so hard it foams',
+          },
+        },
+      ],
+    });
+    const { onSubmit } = setup();
+    fireEvent.click(screen.getByRole('button', { name: 'Suggest' }));
+    await screen.findByText('work up a lather');
+    expect((screen.getByLabelText('Type') as HTMLSelectElement).value).toBe('IDIOM');
+    expect((screen.getByLabelText('Origin (optional)') as HTMLTextAreaElement).value).toBe(
+      'a horse sweating so hard it foams',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Add to queue' }));
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        entryType: 'IDIOM',
+        collocations: ['work up a lather'],
+        l1Mismatch: true,
+        collocationNote: "work up a lather — not 'make a lather'",
+        origin: 'a horse sweating so hard it foams',
+      }),
+      [],
     );
   });
 });

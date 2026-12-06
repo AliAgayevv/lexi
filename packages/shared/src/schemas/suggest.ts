@@ -1,6 +1,16 @@
 import { z } from 'zod';
 import { normalizeTerm } from '../domain/text.js';
-import { TRANSLATION_MAX } from './words.js';
+import { ENTRY_TYPES } from '../enums.js';
+import {
+  COLLOCATION_MAX,
+  COLLOCATION_NOTE_MAX,
+  COLLOCATIONS_MAX,
+  ORIGIN_MAX,
+  TRANSLATION_MAX,
+} from './words.js';
+
+/** Idiom origins longer than this many words are dropped (the prompt asks for ≤ 30). */
+export const ORIGIN_MAX_WORDS = 30;
 
 // --- dictionary ------------------------------------------------------------
 
@@ -47,6 +57,11 @@ export const WordSuggestionModelSchema = z.object({
   senseNote: z.string().nullable(),
   translation: z.string().nullable(),
   confusableWith: z.array(z.string()),
+  entryType: z.enum(ENTRY_TYPES),
+  collocations: z.array(z.string()),
+  l1Mismatch: z.boolean(),
+  collocationNote: z.string().nullable(),
+  origin: z.string().nullable(),
 });
 export const WordSuggestionsModelSchema = z.object({
   suggestions: z.array(WordSuggestionModelSchema),
@@ -65,20 +80,45 @@ export const WordSuggestionSchema = z.object({
   translation: z.string().max(TRANSLATION_MAX).nullable(),
   /** Existing terms the word is easily confused with (always from the server's candidates). */
   confusableWith: z.array(z.string()),
+  entryType: z.enum(ENTRY_TYPES),
+  /** The most common 0–3 collocations for the chosen sense; the mismatched one first. */
+  collocations: z.array(z.string().max(COLLOCATION_MAX)).max(COLLOCATIONS_MAX),
+  /** A key collocation is built differently in the user's native language. */
+  l1Mismatch: z.boolean(),
+  collocationNote: z.string().max(COLLOCATION_NOTE_MAX).nullable(),
+  /** IDIOM only, and only when the origin is well established. */
+  origin: z.string().max(ORIGIN_MAX).nullable(),
 });
 export type WordSuggestion = z.infer<typeof WordSuggestionSchema>;
 
 const blankToNull = (v: string | null) => (v && v.trim() !== '' ? v.trim() : null);
 
+/** The model's collocations, cleaned: trimmed, ≤ 40 chars, no duplicates, at most 3. */
+export function cleanCollocations(raw: readonly string[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const c of raw) {
+    const v = c.trim().replace(/\s+/g, ' ');
+    const key = normalizeTerm(v);
+    if (v === '' || v.length > COLLOCATION_MAX || seen.has(key)) continue;
+    seen.add(key);
+    out.push(v);
+  }
+  return out.slice(0, COLLOCATIONS_MAX);
+}
+
 /**
  * Turns one model item into a WordSuggestion, or null if it is unusable (a found word
  * without a definition or example). Never fails on the soft fields: `confusableWith`
  * values outside `candidates` are dropped (structured outputs can't express that rule),
- * and a translation over the length limit is dropped rather than retried.
+ * and a translation over the length limit is dropped rather than retried. Likewise an
+ * origin is kept only for idioms and within limits, and an L1 mismatch only with a note,
+ * a collocation, and a native language to compare with (`l1` false = never).
  */
 export function suggestionFromModel(
   raw: WordSuggestionModel,
   candidates: readonly string[],
+  { l1 = true }: { l1?: boolean } = {},
 ): WordSuggestion | null {
   const allowed = new Map(candidates.map((c) => [normalizeTerm(c), c]));
   const confusableWith = [
@@ -95,6 +135,20 @@ export function suggestionFromModel(
   const definition = raw.definition.trim();
   if (raw.found && (definition === '' || examples.length === 0)) return null;
   const translation = blankToNull(raw.translation);
+  const collocations = raw.found ? cleanCollocations(raw.collocations) : [];
+  const note = blankToNull(raw.collocationNote);
+  const l1Mismatch =
+    l1 &&
+    raw.l1Mismatch &&
+    collocations.length > 0 &&
+    note !== null &&
+    note.length <= COLLOCATION_NOTE_MAX;
+  const origin = blankToNull(raw.origin);
+  const keepOrigin =
+    raw.entryType === 'IDIOM' &&
+    origin !== null &&
+    origin.length <= ORIGIN_MAX &&
+    origin.split(/\s+/).length <= ORIGIN_MAX_WORDS;
   const parsed = WordSuggestionSchema.safeParse({
     term: raw.term.trim(),
     found: raw.found,
@@ -105,6 +159,11 @@ export function suggestionFromModel(
     senseNote: blankToNull(raw.senseNote),
     translation: translation && translation.length <= TRANSLATION_MAX ? translation : null,
     confusableWith,
+    entryType: raw.entryType,
+    collocations,
+    l1Mismatch,
+    collocationNote: l1Mismatch ? note : null,
+    origin: keepOrigin ? origin : null,
   });
   return parsed.success ? parsed.data : null;
 }

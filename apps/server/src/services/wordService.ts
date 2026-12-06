@@ -5,6 +5,7 @@ import {
   type BulkCreateResponse,
   type BulkDuplicateCheckResponse,
   type DuplicateCheckResponse,
+  type SourceTitlesResponse,
   type WordCard,
   type WordCounts,
   type WordDto,
@@ -132,6 +133,25 @@ export async function listWords(query: WordListQuery): Promise<WordDto[]> {
     include: withEncounterCount,
   });
   return words.map(toWordDto);
+}
+
+/** Titles of the sources words were found in: the 10 most recent, and all of them A–Z. */
+export async function sourceTitles(): Promise<SourceTitlesResponse> {
+  const rows = await prisma.word.groupBy({
+    by: ['sourceTitle'],
+    where: { sourceTitle: { not: null } },
+    _max: { createdAt: true },
+  });
+  const titles = rows.flatMap((r) =>
+    r.sourceTitle ? [{ title: r.sourceTitle, at: r._max.createdAt?.getTime() ?? 0 }] : [],
+  );
+  return {
+    recent: [...titles]
+      .sort((a, b) => b.at - a.at)
+      .slice(0, 10)
+      .map((t) => t.title),
+    all: titles.map((t) => t.title).sort((a, b) => a.localeCompare(b)),
+  };
 }
 
 export async function getWord(id: string): Promise<WordWithCount> {

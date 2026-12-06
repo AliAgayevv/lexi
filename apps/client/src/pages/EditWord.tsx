@@ -46,6 +46,13 @@ export function EditWord() {
             notes: w.notes ?? '',
             confusableGroup: w.confusableGroup ?? '',
             translation: w.translation ?? '',
+            entryType: w.entryType,
+            origin: w.origin ?? '',
+            collocations: w.collocations,
+            collocationNote: w.collocationNote ?? '',
+            sourceType: w.sourceType ?? '',
+            sourceTitle: w.sourceTitle ?? '',
+            contextSentence: w.contextSentence ?? '',
           }}
           submitLabel="Save"
           busy={update.isPending}
