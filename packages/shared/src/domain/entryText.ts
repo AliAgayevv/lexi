@@ -36,3 +36,39 @@ export function contentWords(term: string): string[] {
 export function isMultiWord(term: string, entryType: EntryType = 'WORD'): boolean {
   return entryType !== 'WORD' || tokenize(term).length > 1;
 }
+
+/**
+ * The word to blank in a collocation or idiom: its rarest content word by frequency rank
+ * (not in the list = rarest; on a tie, the later word). "learn the ropes" → "ropes".
+ */
+export function mostDistinctiveWord(
+  term: string,
+  rankOf: (token: string) => number | null,
+): string | null {
+  let best: string | null = null;
+  let bestRank = -1;
+  for (const token of contentWords(term)) {
+    const rank = rankOf(token) ?? Number.POSITIVE_INFINITY;
+    if (rank >= bestRank) {
+      best = token;
+      bestRank = rank;
+    }
+  }
+  return best;
+}
+
+const INFLECTION = /(?:ies|ied|ying|es|ed|ing|s|d)$/;
+
+/** Crude stem for matching inflections: "decisions" → "decision", "made" stays "made". */
+export function roughStem(token: string): string {
+  const t = token.toLowerCase();
+  if (t.length <= 4) return t.replace(/s$/, '');
+  return t.replace(INFLECTION, '').replace(/e$/, '');
+}
+
+/** True if two tokens look like forms of the same word ("decision"/"decisions"). */
+export function sameWordFamily(a: string, b: string): boolean {
+  const x = a.toLowerCase();
+  const y = b.toLowerCase();
+  return x === y || roughStem(x) === roughStem(y);
+}

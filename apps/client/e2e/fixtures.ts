@@ -205,6 +205,7 @@ export const todayStart: TodayResponse = {
       word: WORDS.meticulous,
       format: 'RECOGNITION',
       cloze: null,
+      phrase: null,
       isRetry: false,
       previews: PREVIEWS,
     },
@@ -228,7 +229,9 @@ export const todayCloze: TodayResponse = {
       cloze: {
         text: 'New rules were introduced to _____ the risk of flooding.',
         answer: 'mitigate',
+        accepted: ['mitigate'],
       },
+      phrase: null,
       isRetry: false,
       previews: PREVIEWS,
     },

@@ -4,7 +4,12 @@
  */
 import nlp from 'compromise';
 import type { EntryType } from '../enums.js';
-import { entryFrequencyRank, frequencyBand, type FrequencyBand } from '../domain/frequency.js';
+import {
+  entryFrequencyRank,
+  frequencyBand,
+  tokenRank,
+  type FrequencyBand,
+} from '../domain/frequency.js';
 import data from './en-subtitles-20k.json' with { type: 'json' };
 
 const RANKS: Readonly<Record<string, number>> = data.ranks;
@@ -23,6 +28,11 @@ export function lemmasOf(token: string): string[] {
   }
   out.delete(token);
   return [...out];
+}
+
+/** Rank of one word token (surface form or lemma, whichever is more common), or null. */
+export function tokenFrequencyRank(token: string): number | null {
+  return tokenRank(token.toLowerCase(), RANKS, lemmasOf);
 }
 
 export function frequencyRankOf(term: string, entryType: EntryType = 'WORD'): number | null {

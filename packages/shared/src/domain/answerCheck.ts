@@ -42,13 +42,39 @@ export function normalizeAnswer(input: string): string {
   return normalizeTerm(input).replace(/^[\s"'.,;:!?()]+|[\s"'.,;:!?()]+$/g, '');
 }
 
-function checkOne(input: string, expected: string): AnswerResult {
-  const a = normalizeAnswer(input);
-  const e = normalizeAnswer(expected);
-  if (a === '' || e === '') return 'WRONG';
+/**
+ * Word tokens of an answer for multi-word comparison: case and punctuation dropped,
+ * hyphens and runs of whitespace treated as one separator, inner apostrophes kept
+ * ("one's"). "Learn the ropes!" → ["learn", "the", "ropes"].
+ */
+export function answerTokens(input: string): string[] {
+  return normalizeTerm(input)
+    .split(/[^\p{L}\p{N}']+/u)
+    .map((t) => t.replace(/^'+|'+$/g, ''))
+    .filter(Boolean);
+}
+
+function checkToken(a: string, e: string): AnswerResult {
   if (a === e) return 'EXACT';
   if (e.length >= TYPO_TOLERANCE_MIN_LENGTH && levenshtein(a, e) <= 1) return 'TYPO';
   return 'WRONG';
+}
+
+/**
+ * Single words: exact, or one typo on 5+ letters. Multi-word answers: same number of
+ * tokens, each exact or within the typo tolerance on its own; any typo makes it TYPO.
+ */
+function checkOne(input: string, expected: string): AnswerResult {
+  const a = answerTokens(input);
+  const e = answerTokens(expected);
+  if (a.length === 0 || e.length === 0 || a.length !== e.length) return 'WRONG';
+  let result: AnswerResult = 'EXACT';
+  for (let i = 0; i < e.length; i++) {
+    const r = checkToken(a[i] ?? '', e[i] ?? '');
+    if (r === 'WRONG') return 'WRONG';
+    if (r === 'TYPO') result = 'TYPO';
+  }
+  return result;
 }
 
 const RANK: Record<AnswerResult, number> = { EXACT: 2, TYPO: 1, WRONG: 0 };
@@ -58,6 +84,7 @@ const RANK: Record<AnswerResult, number> = { EXACT: 2, TYPO: 1, WRONG: 0 };
  * inflected form in a cloze sentence and the base term); the best match wins.
  *
  * Exact match → GOOD, one-character typo (answers of 5+ chars only) → HARD, else AGAIN.
+ * For multi-word answers the typo tolerance applies per token.
  */
 export function checkTypedAnswer(input: string, expected: string | readonly string[]): AnswerCheck {
   const forms = typeof expected === 'string' ? [expected] : expected;

@@ -10,7 +10,15 @@ import {
 import { AppError, badRequest } from '../lib/errors.js';
 import { prisma, type Word } from '../lib/prisma.js';
 import { applyBacklogGuard } from '../domain/backlog.js';
-import { buildCloze } from '../domain/cloze.js';
+import { tokenFrequencyRank } from '@lexi/shared/frequency';
+import {
+  blanksOneWord,
+  buildCloze,
+  buildPhraseBlank,
+  buildWordCloze,
+  type Blank,
+} from '../domain/cloze.js';
+import { buildCollocationCloze } from '../domain/collocationCloze.js';
 import { dayToDb, localDay, startOfLocalDay, startOfNextLocalDay } from '../domain/dates.js';
 import { chooseFormat } from '../domain/format.js';
 import { orderQueue, pickNewWords } from '../domain/newWords.js';
@@ -103,12 +111,27 @@ function toReviewCard(
   isRetry: boolean,
   now: Date,
 ): ReviewCard {
-  const cloze = buildCloze(word.examples, word.term);
-  const format = chooseFormat(word, cloze !== null);
+  const oneWord = blanksOneWord(word.term, word.entryType);
+  const cloze = oneWord
+    ? buildWordCloze(word.examples, word.term, tokenFrequencyRank)
+    : buildCloze(word.examples, word.term);
+  const collocation = buildCollocationCloze(word);
+  const format = chooseFormat(word, cloze !== null, collocation !== null);
+  const phrase = oneWord ? buildPhraseBlank(word.term, tokenFrequencyRank) : null;
+  const withAccepted = (b: Blank, base: string) => ({
+    ...b,
+    accepted: [...new Set([b.answer, base])],
+  });
   return {
     word: toWordCard(word),
     format,
-    cloze: format === 'CLOZE' ? cloze : null,
+    cloze:
+      format === 'CLOZE' && cloze
+        ? withAccepted(cloze, oneWord ? (phrase?.answer ?? cloze.answer) : word.term)
+        : format === 'COLLOCATION_CLOZE' && collocation
+          ? withAccepted(collocation, collocation.base)
+          : null,
+    phrase: format === 'PRODUCTION' && phrase ? withAccepted(phrase, phrase.answer) : null,
     isRetry,
     // A retry already had today's (scheduling) rating, so rating it again is practice.
     previews: isRetry ? null : toPreviews(scheduler, word, now),

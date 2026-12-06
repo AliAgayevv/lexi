@@ -143,6 +143,11 @@ function splitCloze(text: string): [string, string] {
   return [text.slice(0, m.index), text.slice(m.index + m[0].length)];
 }
 
+function cardLabel(format: ReviewCard['format'], hasSentence: boolean): string {
+  if (format === 'COLLOCATION_CLOZE') return 'Complete the phrase';
+  return hasSentence ? 'Type the missing word' : 'Type the word';
+}
+
 /** Cloze sentence (or definition) → type the word → "Check" → banner → "Continue". */
 export function TypeAnswerCard({ card, busy, onRate, error }: CardProps) {
   const [answer, setAnswer] = useState('');
@@ -152,9 +157,11 @@ export function TypeAnswerCard({ card, busy, onRate, error }: CardProps) {
   const answeredAfter = useRef(0);
 
   const { word } = card;
-  const cloze = card.format === 'CLOZE' ? card.cloze : null;
-  const expected = cloze ? [cloze.answer, word.term] : [word.term];
-  const shownAnswer = cloze?.answer ?? word.term;
+  const cloze = card.format === 'CLOZE' || card.format === 'COLLOCATION_CLOZE' ? card.cloze : null;
+  const phrase = card.format === 'PRODUCTION' ? card.phrase : null;
+  const blank = cloze ?? phrase;
+  const expected = blank ? blank.accepted : [word.term];
+  const shownAnswer = blank?.answer ?? word.term;
   const rating: Rating | null = check ? (overridden ? 'GOOD' : check.rating) : null;
 
   const proceed = () => {
@@ -180,9 +187,10 @@ export function TypeAnswerCard({ card, busy, onRate, error }: CardProps) {
     card.previews ? ` · next in ${intervalLabel(card.previews[r])}` : ' · practice';
 
   const [before, after] = cloze ? splitCloze(cloze.text) : ['', ''];
+  const [phraseBefore, phraseAfter] = phrase ? splitCloze(phrase.text) : ['', ''];
   return (
     <main className="flex flex-1 flex-col gap-5 px-5 pt-6 pb-8">
-      <StudyCard label={`${cloze ? 'Type the missing word' : 'Type the word'}${retrySuffix(card)}`}>
+      <StudyCard label={`${cardLabel(card.format, cloze !== null)}${retrySuffix(card)}`}>
         {cloze ? (
           <>
             <p className="m-0 font-display text-2xl leading-[1.4] font-medium">
@@ -196,8 +204,14 @@ export function TypeAnswerCard({ card, busy, onRate, error }: CardProps) {
               {after}
             </p>
             <p className="m-0 text-[15px] leading-normal text-muted">
-              Hint: {word.definition}
-              {word.partOfSpeech ? ` (${word.partOfSpeech})` : ''}
+              {card.format === 'COLLOCATION_CLOZE' ? (
+                <>Hint: the word that usually goes with “{word.term}”</>
+              ) : (
+                <>
+                  Hint: {word.definition}
+                  {word.partOfSpeech ? ` (${word.partOfSpeech})` : ''}
+                </>
+              )}
             </p>
             {/* The native meaning would give the answer away: only after checking. */}
             {check && word.translation && <TranslationRow text={word.translation} />}
@@ -207,6 +221,18 @@ export function TypeAnswerCard({ card, busy, onRate, error }: CardProps) {
             <Definition large translation={check ? word.translation : null}>
               {word.definition}
             </Definition>
+            {phrase && (
+              <p className="m-0 font-display text-2xl leading-[1.4] font-medium">
+                {phraseBefore}
+                <span
+                  className="inline-block min-w-20 border-b-2 border-accent text-accent"
+                  aria-label={check ? undefined : 'blank'}
+                >
+                  {check ? shownAnswer : ' '}
+                </span>
+                {phraseAfter}
+              </p>
+            )}
             {word.partOfSpeech && <PartOfSpeech>{word.partOfSpeech}</PartOfSpeech>}
           </>
         )}

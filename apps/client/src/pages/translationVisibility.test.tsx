@@ -33,6 +33,7 @@ const card = (over: Partial<ReviewCard>): ReviewCard => ({
   word,
   format: 'RECOGNITION',
   cloze: null,
+  phrase: null,
   isRetry: false,
   previews: null,
   ...over,
@@ -64,7 +65,11 @@ describe('the native-language meaning stays hidden until the answer is shown', (
   it('Cloze: only after checking the answer', () => {
     const cloze = card({
       format: 'CLOZE',
-      cloze: { text: 'She was _____ to admit it.', answer: 'reluctant' },
+      cloze: {
+        text: 'She was _____ to admit it.',
+        answer: 'reluctant',
+        accepted: ['reluctant'],
+      },
     });
     render(wrap(<TypeAnswerCard card={cloze} {...cardProps} />));
     expect(screen.queryByText(TR)).toBeNull();

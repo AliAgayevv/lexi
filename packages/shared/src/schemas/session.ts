@@ -30,10 +30,12 @@ export const WordCardSchema = z.object({
 export type WordCard = z.infer<typeof WordCardSchema>;
 
 export const ClozeSchema = z.object({
-  /** Example sentence with the word replaced by "_____". */
+  /** Example sentence (or the phrase itself) with one part replaced by "_____". */
   text: z.string(),
   /** The form that was blanked out (may be inflected, e.g. "hesitated"). */
   answer: z.string(),
+  /** Every typed answer that counts as correct (the blanked form and its base form). */
+  accepted: z.array(z.string()).min(1),
 });
 export type Cloze = z.infer<typeof ClozeSchema>;
 
@@ -49,7 +51,13 @@ export type RatingPreviews = z.infer<typeof RatingPreviewsSchema>;
 export const ReviewCardSchema = z.object({
   word: WordCardSchema,
   format: z.enum(REVIEW_FORMATS),
+  /** CLOZE and COLLOCATION_CLOZE: the sentence with its blank. */
   cloze: ClozeSchema.nullable(),
+  /**
+   * PRODUCTION of a collocation or idiom: the phrase with its most distinctive word blanked
+   * ("learn the _____"); the user types only that word.
+   */
+  phrase: ClozeSchema.nullable(),
   /** True if this card was answered "Again" earlier today and came back. */
   isRetry: z.boolean(),
   /**
