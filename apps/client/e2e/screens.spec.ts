@@ -5,11 +5,20 @@ import {
   SENTENCE_TEXT,
   WORDS,
   SUGGESTIONS,
+  encounters,
+  mnemonicOptions,
   practice,
+  readingToday,
+  retention,
+  sourceTitles,
   sentenceFeedback,
   settings,
   todayCloze,
+  todayCollocation,
   todayDone,
+  todayDoneSuggest,
+  todayIdiom,
+  todayLeech,
   todayNewWords,
   todayReview,
   todaySentences,
@@ -48,6 +57,19 @@ async function mockApi(page: Page, { today = todayStart, signedIn = true }: Mock
       if (key === 'GET /api/settings') return json(route, settings);
       if (key === 'GET /api/usage') return json(route, usage);
       if (key === 'GET /api/words') return json(route, wordList);
+      if (key === 'GET /api/stats/retention') return json(route, retention);
+      if (key === 'GET /api/words/source-titles') return json(route, sourceTitles);
+      if (key === 'GET /api/reading/today') return json(route, readingToday);
+      if (key === 'POST /api/reading/r-1/complete') {
+        return json(route, {
+          ...readingToday,
+          passage: readingToday.passage && { ...readingToday.passage, completed: true },
+        });
+      }
+      if (key === 'POST /api/ai/mnemonic') return json(route, mnemonicOptions);
+      if (key.startsWith('GET /api/words/') && key.endsWith('/encounters')) {
+        return json(route, encounters);
+      }
       if (key === 'POST /api/ai/sentence-feedback') return json(route, sentenceFeedback);
       if (key === 'POST /api/words/check-bulk') {
         return json(route, {
@@ -254,4 +276,100 @@ test('11 Bulk paste: fill missing', async ({ page }) => {
   await expect(page.getByLabel('Meaning of tenacious (TR)')).toHaveValue('azimli, inatçı');
   await shot(page, '11-bulk-filled');
   await shot(page, '11-bulk-filled-bottom', true);
+});
+
+// --- v1.2 --------------------------------------------------------------------
+
+test('12 New word: More expanded', async ({ page }) => {
+  await mockApi(page, { today: todayNewWords });
+  await page.goto('/session');
+  await page.getByRole('button', { name: 'Next word' }).click();
+  await expect(page.getByText('2 of 6')).toBeVisible();
+  await page.getByRole('button', { name: /More/ }).click();
+  await expect(page.getByText('candid feedback', { exact: true })).toBeVisible();
+  await shot(page, '12-new-word-more');
+  await shot(page, '12-new-word-more-bottom', true);
+});
+
+test('13 Collocation cloze and idiom production', async ({ page }) => {
+  await mockApi(page, { today: todayCollocation });
+  await page.goto('/session');
+  await expect(page.getByText('Complete the phrase')).toBeVisible();
+  await shot(page, '13-collocation-cloze');
+  await page.getByLabel('Your answer').fill('feedback');
+  await page.getByRole('button', { name: 'Check' }).click();
+  await expect(page.getByText('Correct')).toBeVisible();
+  await shot(page, '13-collocation-cloze-checked');
+
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+  await mockApi(page, { today: todayIdiom });
+  await page.goto('/session');
+  await page.getByLabel('Your answer').fill('plunge');
+  await page.getByRole('button', { name: 'Check' }).click();
+  await expect(page.getByText('Correct')).toBeVisible();
+  await shot(page, '13-idiom-checked');
+});
+
+test('14 Leech banner and memory hints', async ({ page }) => {
+  await mockApi(page, { today: todayLeech });
+  await page.goto('/session');
+  await page.getByRole('button', { name: 'Show answer' }).click();
+  await expect(page.getByText('This word keeps slipping — add a memory hint?')).toBeVisible();
+  await shot(page, '14-leech-banner', true);
+  await page.getByRole('button', { name: 'Suggest hints' }).click();
+  await expect(page.getByText(/bad LUCK/)).toBeVisible();
+  await shot(page, '14-leech-hints', true);
+});
+
+test('15 Done: new-words suggestion and reading', async ({ page }) => {
+  await mockApi(page, { today: todayDoneSuggest });
+  await page.goto('/');
+  await expect(page.getByText('You could raise new words to 8.')).toBeVisible();
+  await expect(page.getByRole('link', { name: /Today's reading/ })).toBeVisible();
+  await shot(page, '15-done-suggestion');
+  await shot(page, '15-done-suggestion-bottom', true);
+});
+
+test('16 Daily reading', async ({ page }) => {
+  await mockApi(page);
+  await page.goto('/reading');
+  await expect(page.getByText('The Lost Umbrella')).toBeVisible();
+  await page.getByRole('button', { name: 'candid' }).click();
+  await expect(page.getByRole('note')).toBeVisible();
+  await shot(page, '16-reading');
+  await page.getByRole('button', { name: 'She did not want to leave' }).click();
+  await page.getByRole('button', { name: 'rude and loud' }).click();
+  await shot(page, '16-reading-questions', true);
+  await page.getByRole('button', { name: 'Done' }).click();
+  await expect(page.getByText(/logged as seen in reading/)).toBeVisible();
+  await shot(page, '16-reading-done', true);
+});
+
+test('17 Words: retention, filters, detail with hint and encounters', async ({ page }) => {
+  await mockApi(page);
+  await page.goto('/words');
+  await expect(page.getByText('Retention · last 30 days')).toBeVisible();
+  await expect(page.getByText('87%')).toBeVisible();
+  await shot(page, '17-words-v12');
+  await page.getByRole('button', { name: /meticulous/ }).click();
+  await expect(page.getByText('Seen 2× outside reviews')).toBeVisible();
+  await shot(page, '17-words-detail');
+  await page.getByRole('button', { name: 'Delete' }).scrollIntoViewIfNeeded();
+  await shot(page, '17-words-detail-lower');
+  await page.getByRole('button', { name: 'I met it again' }).click();
+  await expect(page.getByText('Where did you meet “meticulous”?')).toBeVisible();
+  await page.getByText('Where did you meet “meticulous”?').scrollIntoViewIfNeeded();
+  await shot(page, '17-words-met-again');
+});
+
+test('18 Add word: where did you find it', async ({ page }) => {
+  await mockApi(page);
+  await page.goto('/add');
+  await page.getByLabel('Word', { exact: true }).fill('take the plunge');
+  await page.getByLabel('Type').selectOption('IDIOM');
+  await page.getByRole('button', { name: /Where did you find it\?/ }).click();
+  await page.getByLabel('Title').fill('Succession');
+  await page.getByText('Where did you find it?').scrollIntoViewIfNeeded();
+  await shot(page, '18-add-source');
+  await shot(page, '18-add-source-bottom', true);
 });

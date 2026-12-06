@@ -131,7 +131,11 @@ function Passage({
           {passage.title}
         </h2>
         {speech.supported && (
-          <SmallButton onClick={listen} aria-pressed={reading !== null}>
+          <SmallButton
+            onClick={listen}
+            aria-pressed={reading !== null}
+            className="shrink-0 gap-1.5"
+          >
             {reading !== null ? (
               <Pause size={16} aria-hidden="true" />
             ) : (

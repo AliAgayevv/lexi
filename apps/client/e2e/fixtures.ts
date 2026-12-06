@@ -1,5 +1,10 @@
 import type {
+  EncountersResponse,
+  MnemonicSuggestResponse,
   PracticeResponse,
+  ReadingTodayResponse,
+  RetentionResponse,
+  SourceTitlesResponse,
   RatingPreviews,
   SentenceFeedbackResponse,
   SentenceWord,
@@ -47,6 +52,7 @@ const card = (
   examples: string[],
   partOfSpeech: string | null = null,
   notes: string | null = null,
+  extra: Partial<WordCard> = {},
 ): WordCard => ({
   id,
   term,
@@ -65,6 +71,7 @@ const card = (
   sourceTitle: null,
   contextSentence: null,
   mnemonic: null,
+  ...extra,
 });
 
 export const WORDS = {
@@ -92,6 +99,13 @@ export const WORDS = {
     ],
     'adjective',
     'often in “candid feedback”, “candid photo”.',
+    {
+      collocations: ['candid feedback', 'candid photo', 'to be candid'],
+      collocationNote: '“candid” is honest, not “samimi” (warm, friendly)',
+      sourceType: 'SERIES',
+      sourceTitle: 'Succession',
+      contextSentence: "I'll be candid with you: the deal is dead.",
+    },
   ),
   deter: card(
     'w-deter',
@@ -169,6 +183,27 @@ export const WORDS = {
     'to examine closely and thoroughly',
     ['Investors scrutinize the report.'],
     'verb',
+  ),
+  takeThePlunge: card(
+    'w-plunge',
+    'take the plunge',
+    'to finally decide to do something important or risky',
+    ['After years of renting, they took the plunge and bought a house.'],
+    'idiom',
+    null,
+    {
+      entryType: 'IDIOM',
+      origin: 'from diving: jumping into cold water after hesitating on the edge',
+    },
+  ),
+  makeADecision: card(
+    'w-decision',
+    'make a decision',
+    'to choose what to do after thinking about it',
+    ['We need to make a decision by Friday.'],
+    'phrase',
+    null,
+    { entryType: 'COLLOCATION', collocationNote: 'make a decision — not “do a decision”' },
   ),
   inevitable: card(
     'w-inevitable',
@@ -325,6 +360,74 @@ export const todayDone: TodayResponse = {
   },
 };
 
+/** Done, with a suggestion to raise new words per day. */
+export const todayDoneSuggest: TodayResponse = {
+  ...todayDone,
+  progress: { ...todayDone.progress, reviewsDone: 18, sentencesDone: 6, newDone: 6 },
+  newWordSuggestion: {
+    direction: 'RAISE',
+    from: 6,
+    to: 8,
+    minutes: 12,
+    retentionPercent: 91,
+    message: 'Your reviews take about 12 min a day. You could raise new words to 8.',
+  },
+};
+
+/** A stubborn word: the leech banner after the answer. */
+export const todayLeech: TodayResponse = {
+  ...todayReview,
+  reviews: [
+    {
+      word: WORDS.reluctant,
+      format: 'RECOGNITION',
+      cloze: null,
+      phrase: null,
+      leech: 'BANNER',
+      isRetry: false,
+      previews: PREVIEWS,
+    },
+  ],
+};
+
+/** "Complete the phrase": the collocation partner is blanked. */
+export const todayCollocation: TodayResponse = {
+  ...baseToday,
+  progress: { ...baseToday.progress, reviewsDone: 10, reviewsLeft: 4 },
+  reviews: [
+    {
+      word: WORDS.candid,
+      format: 'COLLOCATION_CLOZE',
+      cloze: {
+        text: 'Thanks for the candid _____ on my draft.',
+        answer: 'feedback',
+        accepted: ['feedback'],
+      },
+      phrase: null,
+      leech: null,
+      isRetry: false,
+      previews: PREVIEWS,
+    },
+  ],
+};
+
+/** Production of a multi-word entry: the rarest word is blanked. */
+export const todayIdiom: TodayResponse = {
+  ...baseToday,
+  progress: { ...baseToday.progress, reviewsDone: 11, reviewsLeft: 3 },
+  reviews: [
+    {
+      word: WORDS.takeThePlunge,
+      format: 'PRODUCTION',
+      cloze: null,
+      phrase: { text: 'take the _____', answer: 'plunge', accepted: ['plunge'] },
+      leech: null,
+      isRetry: false,
+      previews: PREVIEWS,
+    },
+  ],
+};
+
 /** Today's studied words for practice. */
 export const practice: PracticeResponse = {
   day: '2026-12-02',
@@ -379,14 +482,26 @@ const dto = (
 
 export const wordList: WordListResponse = {
   words: [
-    dto(WORDS.meticulous, 'LEARNING', 0, { definitionSource: 'DICTIONARY_AI' }),
-    dto(WORDS.candid, 'LEARNING', 1),
-    dto(WORDS.reluctant, 'LEARNING', 3),
-    dto(WORDS.mitigate, 'LEARNING', 7),
-    dto(WORDS.resilient, 'LEARNED', 24),
-    dto(WORDS.ambiguous, 'LEARNED', 41),
-    dto(WORDS.ubiquitous, 'QUEUED', 0),
-    dto(WORDS.frugal, 'QUEUED', 0),
+    dto(WORDS.meticulous, 'LEARNING', 0, {
+      definitionSource: 'DICTIONARY_AI',
+      frequencyRank: 9_840,
+      isLeech: true,
+      lapses: 5,
+      mnemonic: 'meti-CULOUS → “calculus”: you check every step of a calculus problem',
+      encounterCount: 2,
+      sourceType: 'BOOK',
+      sourceTitle: 'The Remains of the Day',
+      contextSentence: 'He was meticulous about the silver, polishing each spoon twice.',
+    }),
+    dto(WORDS.candid, 'LEARNING', 1, { frequencyRank: 7_120, encounterCount: 1 }),
+    dto(WORDS.takeThePlunge, 'LEARNING', 2, { frequencyRank: null }),
+    dto(WORDS.reluctant, 'LEARNING', 3, { frequencyRank: 4_310 }),
+    dto(WORDS.makeADecision, 'LEARNING', 5, { frequencyRank: 1_204 }),
+    dto(WORDS.mitigate, 'LEARNING', 7, { frequencyRank: 11_500 }),
+    dto(WORDS.resilient, 'LEARNED', 24, { frequencyRank: 8_900 }),
+    dto(WORDS.ambiguous, 'LEARNED', 41, { frequencyRank: 6_050 }),
+    dto(WORDS.ubiquitous, 'QUEUED', 0, { frequencyRank: 15_200 }),
+    dto(WORDS.frugal, 'QUEUED', 0, { frequencyRank: 16_800 }),
   ],
   counts: { queued: 42, learning: 62, learned: 24 },
 };
@@ -468,5 +583,105 @@ export const SUGGESTIONS: Record<string, WordSuggestResult> = {
     audioUrl: null,
     senses: [],
     similar: [],
+  },
+};
+
+export const retention: RetentionResponse = {
+  windowDays: 30,
+  reviews: 214,
+  passed: 186,
+  retention: 186 / 214,
+  target: 0.9,
+};
+
+export const sourceTitles: SourceTitlesResponse = {
+  recent: ['Succession', 'The Remains of the Day'],
+  all: ['Succession', 'The Remains of the Day', 'The Economist'],
+};
+
+export const encounters: EncountersResponse = {
+  count: 2,
+  encounters: [
+    {
+      id: 'e2',
+      kind: 'READING',
+      sourceTitle: 'The Lost Umbrella',
+      contextSentence: null,
+      createdAt: inDays(-1),
+    },
+    {
+      id: 'e1',
+      kind: 'WILD',
+      sourceTitle: 'The Economist',
+      contextSentence: 'Regulators were meticulous in checking the accounts.',
+      createdAt: inDays(-6),
+    },
+  ],
+};
+
+export const mnemonicOptions: MnemonicSuggestResponse = {
+  remainingToday: 87,
+  options: [
+    { kind: 'PARTS', text: 're- (back) + luct (struggle): you struggle back, not wanting to go' },
+    { kind: 'KEYWORD', text: '“rel-UCK-tant” — bad LUCK makes you reluctant to try again' },
+  ],
+};
+
+const READING_TEXT = [
+  'Mia was reluctant to leave the café. The rain outside was heavy, and she had forgotten her umbrella at the office again. She looked at the people running past the window and decided to wait a little longer.',
+  'An old man at the next table smiled at her. "To be candid," he said, "this rain will not stop before evening." He offered her his own umbrella. Mia was a little wary at first, but he was friendly and patient, and he explained that he lived just around the corner.',
+  'She thanked him and promised to bring it back the next day. On the way home she thought about how small kindness can change a grey afternoon. The next morning she returned the umbrella with a box of cakes, and the old man laughed.',
+];
+
+export const readingToday: ReadingTodayResponse = {
+  available: true,
+  remainingToday: 2,
+  aiConfigured: true,
+  passage: {
+    id: 'r-1',
+    day: '2026-12-02',
+    topic: 'a rainy day at home',
+    completed: false,
+    createdAt: NOW.toISOString(),
+    title: 'The Lost Umbrella',
+    paragraphs: READING_TEXT,
+    targets: [
+      {
+        wordId: WORDS.reluctant.id,
+        term: 'reluctant',
+        definition: WORDS.reluctant.definition,
+        translation: 'isteksiz',
+        surfaceForms: ['reluctant'],
+        found: true,
+      },
+      {
+        wordId: WORDS.candid.id,
+        term: 'candid',
+        definition: WORDS.candid.definition,
+        translation: 'açık sözlü',
+        surfaceForms: ['candid'],
+        found: true,
+      },
+      {
+        wordId: 'w-wary',
+        term: 'wary',
+        definition: 'feeling or showing caution about possible dangers',
+        translation: 'temkinli',
+        surfaceForms: ['wary'],
+        found: true,
+      },
+    ],
+    questions: [
+      {
+        question: 'Mia was “reluctant” to leave. What does that mean here?',
+        options: ['She did not want to leave', 'She was in a hurry', 'She was angry'],
+        answerIndex: 0,
+      },
+      {
+        question: 'The old man spoke in a “candid” way. He was…',
+        options: ['shy and quiet', 'honest and direct', 'rude and loud'],
+        answerIndex: 1,
+      },
+    ],
   },
 };

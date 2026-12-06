@@ -18,11 +18,64 @@ later and it continues where you left off.
    judges every word (`CORRECT` / `MINOR_ISSUES` / `INCORRECT`), and that verdict
    becomes the FSRS rating (`GOOD` / `HARD` / `AGAIN`). The overall verdict is only
    shown to you. If AI is off, over its limit or failing, you rate yourself.
-3. **New words**: study a few words from the queue, then do a quick recall round
-   (**Knew it** / **Not yet**; a "Not yet" word comes back at the end of the round).
+3. **New words**: study a few words from the queue (definition, one example, the
+   meaning in your language; collocations, more examples and notes sit under **More**),
+   then a quick recall round. Each word needs `introRecallTarget` correct answers
+   (Settings, 1–4, default 2); a word comes back with at least 2 other cards in between,
+   at most 4 times. These answers are logged as `INTRO_RECALL` and never touch FSRS.
    Words in the same _confusable group_ (e.g. `affect/effect`) are never introduced
    on the same day.
-4. **Done**.
+4. **Done**. It may suggest raising or lowering new words per day (see below), and
+   offers **Today's reading**.
+
+### Collocations, idioms and where you found a word
+
+- Entries are `WORD`, `COLLOCATION` or `IDIOM`. Multi-word answers are checked per word
+  (one typo per word of 5+ letters); production and cloze blank the rarest content word.
+- A word can have up to 3 collocations (`make a decision`) and a short note when your
+  language says it differently. Words with collocations also get **Complete the phrase**
+  cards (`COLLOCATION_CLOZE`), which blank the partner word, in rotation with the others.
+  Idioms can have an `origin` (the literal image), shown on the card back.
+- **Where did you find it?** (optional): source type, title and the original sentence.
+  Bulk paste takes the title as a 5th column (`word | definition | example | turkish |
+source title`). The word list filters by type and by source title.
+- **I met it again** (word detail, or the duplicate warning on Add) logs an encounter,
+  optionally with title and sentence; word detail shows "Seen N× outside reviews".
+  Encounters never change the schedule.
+
+### Stubborn words (leeches)
+
+A word with `lapses >= leechThreshold` (Settings, default 4) is a leech. After its answer
+the card says "This word keeps slipping — add a memory hint?": **Suggest hints** (one
+`MNEMONIC` call, 2 options, counts toward the daily suggest limit), **Write my own**, or
+**Not now** (asks again after the next lapse). The hint (≤ 200 characters) shows on the
+card back after the reveal while the word is a leech, and in word detail. If a saved hint
+is followed by 2 more lapses, a small "Hint not helping? Edit it" link replaces the banner.
+Leech status is kept until the word is moved back to the queue.
+
+### Retention and the new-words suggestion
+
+The Words page shows **true retention** for the last 30 days: the share of reviews not
+rated Again, counting only a word's first `SESSION` / `SENTENCE_TASK` rating of a day and
+only at least a day after its previous review (quiz answers, intro recall and same-day
+retries never count). Below 30 such reviews it says "Not enough data yet". The target is
+the scheduler's desired retention (90%).
+
+On the Done screen Lexi may suggest +2 new words per day (max 15) when reviews take under
+20 min a day on average (last 7 days with reviews, each answer capped at 60 s), retention
+is at least target − 3 pp and the backlog guard did not trigger; or −2 (min 3) when they
+take over 30 min or retention is below target − 5 pp. It changes nothing until you press
+**Apply**; **Apply** and **Not now** both hide it for 7 days.
+
+### Daily mini reading
+
+After the session, **Today's reading** asks the AI (`READING`) for a 120–180 word text on
+an everyday topic using 3–8 of your words (introduced in the last 14 days or due within 3
+days, least stable first). Fewer than 3 → no reading. Each word must appear in the text;
+if one is missing it generates once more, then shows the text anyway, underlining only the
+words that appear. Tap an underlined word for its meaning; **Listen** reads the text
+aloud; 2 questions check the meaning. **Done** logs a `READING` encounter per word
+(idempotent). `dailyReadingLimit` (default 3) counts texts, **New text** included.
 
 A word becomes **Learned** after correct recall on at least 3 different days.
 
@@ -170,7 +223,7 @@ lines with just a word get **Fill missing**, which fills them in an editable pre
    picks are dropped. The UI asks "Similar to: X — add to the same group?" and sets the
    group only after you confirm.
 4. One call for all terms: up to 8 dictionary senses as context, `effort: "low"`,
-   thinking off, structured output, `max_tokens = 400 + 250 × terms`, one retry.
+   thinking off, structured output, `max_tokens = 400 + 350 × terms`, one retry. It also returns the entry type, up to 3 collocations, a note when your language uses a different collocation, and an origin for idioms.
 5. "Other meanings" lists the raw dictionary senses; picking one replaces the definition
    (no extra call) and clears the meaning only if the AI wrote it and you didn't edit it.
 
@@ -221,6 +274,13 @@ column: `word | definition | example | turkish`. Search also matches it.
 | `GET /api/session/today` → `reviews[].previews`    | Due date per rating (`AGAIN`/`HARD`/`GOOD`/`EASY`), or `null` for a same-day retry                                                     |
 | `GET /api/session/today` → `sentenceWords[]`       | All of today's sentence words; `doneToday` is true once the word has a `SENTENCE_TASK` log today; `previews` is `null` once done       |
 | `POST /api/words/check-bulk` `{ terms: string[] }` | `{ duplicates: [{ term, matches: [{ id, term, status }] }] }`, case-insensitive. Bulk paste flags duplicates before anything is saved. |
+| `GET /api/stats/retention`                         | `{ windowDays, reviews, passed, retention (null below 30), target }`                                                                   |
+| `GET/POST /api/words/:id/encounters`               | "I met it again" (`WILD`) and the encounter list with its count                                                                        |
+| `POST /api/words/:id/leech/snooze`                 | "Not now" on the leech banner                                                                                                          |
+| `GET /api/words/source-titles`                     | `{ recent, all }` source titles for the form and the filter                                                                            |
+| `POST /api/ai/mnemonic` `{ wordId }`               | Two memory-hint options                                                                                                                |
+| `GET/POST /api/reading/today`                      | Today's cached passage / generate one; `POST /api/reading/:id/complete` logs the encounters                                            |
+| `POST /api/session/new-word-suggestion`            | `{ action: 'APPLY', newWordsPerDay }` or `{ action: 'SNOOZE' }`                                                                        |
 
 ## Quiz notifications (Web Push)
 
@@ -313,13 +373,19 @@ on `npm ci`.
   card fields (`due`, `stability`, `difficulty`, `state`, `reps`, `lapses`, …).
   `queuedAt` sets the queue order. `confusableGroup` (normalized) is used for
   interference avoidance. Optional `translation`, `phonetic`, `audioUrl`, and
-  `definitionSource` (`DICTIONARY_AI` / `AI` / `MANUAL`).
+  `definitionSource` (`DICTIONARY_AI` / `AI` / `MANUAL`). v1.2: `entryType`, `origin`,
+  `collocations`, `l1Mismatch`, `collocationNote`, `frequencyRank`, `sourceType`,
+  `sourceTitle`, `contextSentence`, `isLeech`, `leechSnoozedUntilLapses`, `mnemonic`,
+  `mnemonicSetAtLapses`.
+- **Encounter**: a word met outside reviews (`WILD` or `READING`), unique per
+  (word, reading passage). **ReadingPassage**: the day's generated texts (cache).
 - **ReviewLog**: every answer, with its source (`SESSION`, `SENTENCE_TASK`,
-  `QUIZ_NOTIFICATION`), format, local `reviewDay` and `scheduled`, which says whether this
+  `QUIZ_NOTIFICATION`, `INTRO_RECALL`), format, local `reviewDay` and `scheduled`, which says whether this
   rating updated FSRS. Graduation counts distinct days of scheduled `GOOD`/`EASY` logs.
 - **SentenceAttempt / SentenceAttemptWord**: your text, the AI result, per-word
   verdicts and errors.
-- **AiCall**: one row per AI API call (purpose `SENTENCE_FEEDBACK` / `WORD_SUGGEST`,
+- **AiCall**: one row per AI API call (purpose `SENTENCE_FEEDBACK` / `WORD_SUGGEST` /
+  `MNEMONIC` / `READING`,
   model, tokens, terms, success, local day). **DictionaryEntry**: dictionary cache.
 - **DailySession**: one row per local day: current step, which words are in today's
   sentence task, which new words were picked, and the backlog cap.

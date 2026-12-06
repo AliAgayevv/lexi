@@ -601,7 +601,7 @@ export function WordForm({
         <fieldset className="m-0 flex flex-col gap-3 rounded-2xl border border-border p-4">
           <legend className="px-1 text-sm font-semibold text-text-2">Where did you find it?</legend>
           <div className="grid grid-cols-[2fr_3fr] gap-2.5">
-            <Field label="Type">
+            <Field label="Source">
               {(id) => (
                 <Select
                   id={id}

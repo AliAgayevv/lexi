@@ -8,6 +8,7 @@
  *                                         #   10 words in the queue
  */
 import { normalizeGroup, normalizeTerm, type Rating } from '@lexi/shared';
+import { frequencyRankOf } from '@lexi/shared/frequency';
 import { prisma } from '../src/lib/prisma.js';
 import { dayToDb, localDay } from '../src/domain/dates.js';
 import { applyRating, createScheduler, emptyCard } from '../src/domain/scheduler.js';
@@ -185,6 +186,7 @@ async function main() {
         examples: w.examples,
         partOfSpeech: w.partOfSpeech,
         confusableGroup: normalizeGroup(w.confusableGroup),
+        frequencyRank: frequencyRankOf(w.term, 'WORD'),
         queuedAt: new Date(base + i),
       },
     });
