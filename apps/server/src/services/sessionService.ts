@@ -10,6 +10,7 @@ import {
 import { AppError, badRequest } from '../lib/errors.js';
 import { prisma, type Word } from '../lib/prisma.js';
 import { applyBacklogGuard } from '../domain/backlog.js';
+import { introAttemptsProblem, introReviewLogs } from '../domain/introduce.js';
 import { tokenFrequencyRank } from '@lexi/shared/frequency';
 import {
   blanksOneWord,
@@ -245,6 +246,7 @@ export async function getToday(now = new Date()): Promise<TodayResponse> {
       newLeft,
     },
     backlogNotice: session.backlogReason,
+    introRecallTarget: (await getSettings()).introRecallTarget,
     reviews,
     sentenceWords:
       effectiveStep === 'SENTENCES'
@@ -296,8 +298,9 @@ export async function getPracticeWords(now = new Date()): Promise<PracticeRespon
 }
 
 /**
- * Marks today's new words as introduced after the quick recall round. The round's ratings
- * are logged but do not touch FSRS: the card stays NEW until tomorrow's sentence task.
+ * Marks today's new words as introduced after the quick recall round. The round's answers
+ * are logged as INTRO_RECALL and never touch FSRS: the card stays NEW until tomorrow's
+ * sentence task.
  */
 export async function introduceNewWords(
   body: IntroduceBody,
@@ -315,26 +318,13 @@ export async function introduceNewWords(
   const pendingIds = new Set(pending.map((w) => w.id));
   if (pendingIds.size === 0) return getToday(now);
 
-  const stray = body.attempts.find((a) => !pendingIds.has(a.wordId));
-  if (stray) throw badRequest(`Word ${stray.wordId} is not one of today's new words`);
-  const missing = [...pendingIds].filter((id) => !body.attempts.some((a) => a.wordId === id));
-  if (missing.length > 0) throw badRequest('Every new word needs a recall attempt');
+  const problem = introAttemptsProblem(body.attempts, pendingIds);
+  if (problem) throw badRequest(problem);
 
   const reviewDay = dayToDb(ctx.day);
   await prisma.$transaction([
     prisma.reviewLog.createMany({
-      data: body.attempts.map((a, i) => ({
-        wordId: a.wordId,
-        rating: a.rating,
-        format: 'RECOGNITION' as const,
-        source: 'SESSION' as const,
-        responseMs: a.responseMs ?? null,
-        // Keep attempt order stable even when they share a timestamp.
-        reviewedAt: new Date(now.getTime() - (body.attempts.length - i)),
-        reviewDay,
-        scheduled: false,
-        sessionId: session.id,
-      })),
+      data: introReviewLogs(body.attempts, { now, reviewDay, sessionId: session.id }),
     }),
     prisma.word.updateMany({
       where: { id: { in: [...pendingIds] }, status: 'QUEUED' },

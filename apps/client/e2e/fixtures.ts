@@ -191,6 +191,7 @@ const baseToday: TodayResponse = {
     newLeft: 6,
   },
   backlogNotice: null,
+  introRecallTarget: 2,
   reviews: [],
   sentenceWords: [],
   newWords: [],

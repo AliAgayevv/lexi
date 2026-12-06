@@ -42,6 +42,7 @@ export function SessionPage() {
           key={data.newWords.map((w) => w.id).join()}
           day={data.day}
           words={data.newWords}
+          target={data.introRecallTarget}
         />
       );
     default:

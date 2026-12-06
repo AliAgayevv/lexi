@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ENTRY_TYPES, RATINGS, REVIEW_FORMATS, SESSION_STEPS, SOURCE_TYPES } from '../enums.js';
+import { ENTRY_TYPES, REVIEW_FORMATS, SESSION_STEPS, SOURCE_TYPES } from '../enums.js';
 import { IsoDateTimeSchema } from './common.js';
 
 /** The parts of a word the study screens show. */
@@ -93,6 +93,8 @@ export const TodayResponseSchema = z.object({
   progress: TodayProgressSchema,
   /** Shown when the backlog guard reduced today's new words. */
   backlogNotice: z.string().nullable(),
+  /** Correct answers each new word needs in the quick recall round (Settings). */
+  introRecallTarget: z.number().int().min(1).max(4),
   /** Remaining review cards in order; the first is the current one. Empty unless step = REVIEWS. */
   reviews: z.array(ReviewCardSchema),
   /** All of today's sentence-task words in order, done ones flagged. Empty unless step = SENTENCES. */
@@ -104,12 +106,13 @@ export const TodayResponseSchema = z.object({
 export type TodayResponse = z.infer<typeof TodayResponseSchema>;
 
 export const IntroduceBodySchema = z.object({
-  /** Every rating given in the quick recall round (repeats included). Not used for FSRS. */
+  /** Every answer in the quick recall round (repeats included, ≤ 4 per word). Never FSRS. */
   attempts: z
     .array(
       z.object({
         wordId: z.string().min(1),
-        rating: z.enum(RATINGS),
+        /** "Knew it" = GOOD, "Not yet" = AGAIN. */
+        rating: z.enum(['GOOD', 'AGAIN']),
         responseMs: z.number().int().min(0).max(3_600_000).optional(),
       }),
     )

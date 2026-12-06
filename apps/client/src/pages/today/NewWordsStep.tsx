@@ -1,19 +1,24 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { z } from 'zod';
-import { RATINGS, type IntroduceBody, type WordCard } from '@lexi/shared';
+import { answerIntroRecall, introProgress, type IntroduceBody, type WordCard } from '@lexi/shared';
 import { errorMessage } from '../../api/http';
 import { useIntroduce } from '../../api/queries';
 import {
   Button,
+  CollocationList,
+  CollocationNote,
   Definition,
   Dots,
   ExampleBox,
   FeedbackBanner,
   HighlightedSentence,
+  MoreSection,
+  OriginNote,
   PartOfSpeech,
   Phonetic,
   RevealSection,
   SessionHeader,
+  SourceQuote,
   Spacer,
   SpeakerButton,
   StudyCard,
@@ -31,14 +36,15 @@ const ProgressSchema = z.object({
   attempts: z.array(
     z.object({
       wordId: z.string(),
-      rating: z.enum(RATINGS),
+      rating: z.enum(['GOOD', 'AGAIN']),
       responseMs: z.number().int().min(0).optional(),
     }),
   ),
 });
 type Progress = z.infer<typeof ProgressSchema>;
 
-const storageKey = (day: string) => `lexi:new-words:${day}`;
+// v2: the round now repeats words until recalled `target` times.
+const storageKey = (day: string) => `lexi:new-words:v2:${day}`;
 
 export function shuffle<T>(items: readonly T[]): T[] {
   const out = [...items];
@@ -69,7 +75,16 @@ function loadProgress(day: string, words: WordCard[]): Progress {
   return fresh;
 }
 
-export function NewWordsStep({ day, words }: { day: string; words: WordCard[] }) {
+export function NewWordsStep({
+  day,
+  words,
+  target,
+}: {
+  day: string;
+  words: WordCard[];
+  /** Correct answers each word needs before it leaves the round. */
+  target: number;
+}) {
   const [progress, setProgress] = useState<Progress>(() => loadProgress(day, words));
   const introduce = useIntroduce();
 
@@ -117,16 +132,17 @@ export function NewWordsStep({ day, words }: { day: string; words: WordCard[] })
     );
   }
 
-  // Quick recall: log-only, no FSRS rating. "Not yet" puts the word back at the end.
+  // Quick recall: log-only, never an FSRS rating. A word comes back (spaced) until it is
+  // recalled `target` times, or leaves after 4 attempts.
   const current = byId.get(progress.recallQueue[0] ?? '');
-  const recalled = new Set(
-    progress.attempts.filter((a) => a.rating !== 'AGAIN').map((a) => a.wordId),
-  ).size;
   const header = (
     <SessionHeader
       title="New words"
-      subtitle={`Step 3 of 3 · quick recall · ${progress.recallQueue.length} left`}
-      progress={total === 0 ? 1 : recalled / total}
+      subtitle={`Step 3 of 3 · quick recall · ${new Set(progress.recallQueue).size} left`}
+      progress={introProgress(
+        { queue: progress.recallQueue, attempts: progress.attempts },
+        progress.wordIds,
+      )}
     />
   );
 
@@ -150,13 +166,14 @@ export function NewWordsStep({ day, words }: { day: string; words: WordCard[] })
   }
 
   const answer = (knewIt: boolean, responseMs: number) => {
-    // Logged with the introduction; the card stays New until tomorrow's sentence task.
-    const rating = knewIt ? 'GOOD' : 'AGAIN';
-    const attempts = [...progress.attempts, { wordId: current.id, rating, responseMs } as const];
-    const rest = progress.recallQueue.slice(1);
-    const recallQueue = knewIt ? rest : [...rest, current.id];
-    setProgress({ ...progress, attempts, recallQueue });
-    if (recallQueue.length === 0) finish(attempts);
+    const next = answerIntroRecall(
+      { queue: progress.recallQueue, attempts: progress.attempts },
+      knewIt,
+      target,
+      responseMs,
+    );
+    setProgress({ ...progress, recallQueue: next.queue, attempts: next.attempts });
+    if (next.queue.length === 0) finish(next.attempts);
   };
 
   return (
@@ -173,7 +190,27 @@ export function NewWordsStep({ day, words }: { day: string; words: WordCard[] })
   );
 }
 
-function StudyWord({
+function ExampleRow({ example, term, index }: { example: string; term: string; index: number }) {
+  return (
+    <div className="flex items-center gap-2 rounded-xl bg-bg py-2.5 pr-2 pl-3.5">
+      <p className="m-0 flex-1 text-[15px] leading-normal text-text-2">
+        <HighlightedSentence sentence={example} term={term} />
+      </p>
+      <SpeakerButton
+        text={example}
+        variant="ghost"
+        iconSize={18}
+        label={`Play example ${index + 1}`}
+      />
+    </div>
+  );
+}
+
+/**
+ * First encounter: only word, IPA, audio, part of speech, definition (+ native meaning), one
+ * example and an idiom's origin. Everything else waits in a collapsed "More".
+ */
+export function StudyWord({
   word,
   index,
   total,
@@ -187,6 +224,14 @@ function StudyWord({
   onNext: () => void;
 }) {
   const isLast = index + 1 === total;
+  const [firstExample, ...moreExamples] = word.examples;
+  const hasMore =
+    moreExamples.length > 0 ||
+    word.collocations.length > 0 ||
+    word.collocationNote !== null ||
+    word.notes !== null ||
+    word.contextSentence !== null ||
+    word.sourceTitle !== null;
   useHotkeys({ Enter: onNext, ' ': onNext, ArrowRight: onNext, ArrowLeft: onBack });
   return (
     <main className="flex flex-1 flex-col gap-5 px-5 pt-6 pb-8">
@@ -205,31 +250,31 @@ function StudyWord({
         <Definition large translation={word.translation}>
           {word.definition}
         </Definition>
-        {word.examples.length > 0 && (
-          <div className="flex flex-col gap-2">
-            <span className="text-[13px] font-semibold text-text-2">Examples</span>
-            {word.examples.map((example, i) => (
-              <div
-                key={example}
-                className="flex items-center gap-2 rounded-xl bg-bg py-2.5 pr-2 pl-3.5"
-              >
-                <p className="m-0 flex-1 text-[15px] leading-normal text-text-2">
-                  <HighlightedSentence sentence={example} term={word.term} />
-                </p>
-                <SpeakerButton
-                  text={example}
-                  variant="ghost"
-                  iconSize={18}
-                  label={`Play example ${i + 1}`}
-                />
-              </div>
+        {firstExample && <ExampleRow example={firstExample} term={word.term} index={0} />}
+        {word.entryType === 'IDIOM' && word.origin && <OriginNote origin={word.origin} />}
+        {hasMore && (
+          <MoreSection>
+            {moreExamples.map((example, i) => (
+              <ExampleRow key={example} example={example} term={word.term} index={i + 1} />
             ))}
-          </div>
-        )}
-        {word.notes && (
-          <p className="m-0 text-sm leading-normal text-muted">
-            <strong className="font-semibold text-text-2">Note:</strong> {word.notes}
-          </p>
+            <CollocationList items={word.collocations} />
+            {word.collocationNote && <CollocationNote note={word.collocationNote} />}
+            {word.notes && (
+              <p className="m-0 text-sm leading-normal text-muted">
+                <strong className="font-semibold text-text-2">Note:</strong> {word.notes}
+              </p>
+            )}
+            {word.contextSentence && (
+              <SourceQuote
+                sentence={word.contextSentence}
+                title={word.sourceTitle}
+                term={word.term}
+              />
+            )}
+            {!word.contextSentence && word.sourceTitle && (
+              <p className="m-0 text-[13px] text-muted">Found in: {word.sourceTitle}</p>
+            )}
+          </MoreSection>
         )}
       </StudyCard>
       <Spacer />

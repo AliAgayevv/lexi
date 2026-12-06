@@ -30,3 +30,7 @@ export { TabBar } from './TabBar';
 export { TranslationRow, languageName } from './TranslationRow';
 export { FrequencyPill } from './FrequencyPill';
 export { CollocationInput, CollocationList } from './CollocationList';
+export { CollocationNote } from './CollocationNote';
+export { MoreSection } from './MoreSection';
+export { OriginNote } from './OriginNote';
+export { SourceQuote } from './SourceQuote';
