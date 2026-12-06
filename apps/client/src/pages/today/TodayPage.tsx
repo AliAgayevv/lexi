@@ -1,8 +1,13 @@
-import { Bell, SlidersHorizontal } from 'lucide-react';
+import { Bell, ChevronRight, SlidersHorizontal } from 'lucide-react';
 import { Link } from 'react-router';
 import type { SessionStep, TodayResponse } from '@lexi/shared';
 import { errorMessage } from '../../api/http';
-import { useNewWordSuggestionAction, useSettings, useToday } from '../../api/queries';
+import {
+  useNewWordSuggestionAction,
+  useReadingToday,
+  useSettings,
+  useToday,
+} from '../../api/queries';
 import {
   Button,
   ButtonLink,
@@ -97,7 +102,10 @@ function Overview({ data }: { data: TodayResponse }) {
       )}
 
       {isDone ? (
-        <DoneCard data={data} />
+        <>
+          <DoneCard data={data} />
+          <ReadingItem />
+        </>
       ) : (
         <ButtonLink to="/session">{startLabel(data)}</ButtonLink>
       )}
@@ -157,6 +165,32 @@ function DoneCard({ data }: { data: TodayResponse }) {
         </p>
       )}
     </section>
+  );
+}
+
+/** "Today's reading" after the session: hidden without AI or with fewer than 3 recent words. */
+function ReadingItem() {
+  const reading = useReadingToday();
+  const r = reading.data;
+  if (!r || !r.aiConfigured || (!r.passage && (!r.available || r.remainingToday === 0))) {
+    return null;
+  }
+  const subtitle = r.passage
+    ? r.passage.completed
+      ? `Done · ${r.passage.title}`
+      : r.passage.title
+    : 'A short text with your recent words';
+  return (
+    <Link
+      to="/reading"
+      className="flex items-center justify-between gap-3 rounded-[14px] border border-border bg-surface px-4 py-3.5 no-underline hover:bg-bg"
+    >
+      <span className="flex min-w-0 flex-col gap-0.5">
+        <span className="text-[15px] font-semibold text-ink">Today's reading</span>
+        <span className="truncate text-[13px] text-muted">{subtitle}</span>
+      </span>
+      <ChevronRight size={18} className="shrink-0 text-muted" aria-hidden="true" />
+    </Link>
   );
 }
 

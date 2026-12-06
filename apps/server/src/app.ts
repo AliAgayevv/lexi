@@ -13,6 +13,7 @@ import { aiRouter } from './routes/ai.js';
 import { authRouter } from './routes/auth.js';
 import { pushRouter } from './routes/push.js';
 import { quizRouter } from './routes/quiz.js';
+import { readingRouter } from './routes/reading.js';
 import { reviewsRouter } from './routes/reviews.js';
 import { sessionRouter } from './routes/session.js';
 import { settingsRouter } from './routes/settings.js';
@@ -68,6 +69,7 @@ export function createApp(): Express {
   app.use('/api/settings', settingsRouter);
   app.use('/api/usage', usageRouter);
   app.use('/api/stats', statsRouter);
+  app.use('/api/reading', readingRouter);
   app.use('/api', apiNotFound);
 
   if (env.serveClient) {

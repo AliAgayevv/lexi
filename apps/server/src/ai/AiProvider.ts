@@ -1,6 +1,7 @@
 import type {
   DictionarySense,
   MnemonicModel,
+  ReadingModel,
   SentenceFeedback,
   SentenceMode,
   WordSuggestionModel,
@@ -77,6 +78,14 @@ export interface MnemonicInput {
 export type MnemonicResult =
   ({ ok: true; mnemonic: MnemonicModel } & AiUsage) | ({ ok: false; errorCode: string } & AiUsage);
 
+export interface ReadingInput {
+  targets: readonly { term: string; definition: string; partOfSpeech: string | null }[];
+  topic: string;
+}
+
+export type ReadingResult =
+  ({ ok: true; reading: ReadingModel } & AiUsage) | ({ ok: false; errorCode: string } & AiUsage);
+
 /** A provider of AI features. Lets another vendor be added without touching callers. */
 export interface AiProvider {
   readonly name: string;
@@ -89,4 +98,6 @@ export interface AiProvider {
   suggestWordFields(input: SuggestInput, options: { maxAttempts: number }): Promise<SuggestResult>;
   /** Two memory-hint options for a word that keeps slipping. */
   mnemonicHints(input: MnemonicInput, options: { maxAttempts: number }): Promise<MnemonicResult>;
+  /** A short graded passage using the target words, with 2 questions. */
+  readingPassage(input: ReadingInput, options: { maxAttempts: number }): Promise<ReadingResult>;
 }

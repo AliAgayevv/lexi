@@ -8,6 +8,7 @@ import {
   MnemonicSuggestResponseSchema,
   PracticeResponseSchema,
   QuizResponseSchema,
+  ReadingTodayResponseSchema,
   RetentionResponseSchema,
   ReviewResponseSchema,
   SentenceFeedbackResponseSchema,
@@ -44,6 +45,7 @@ export const keys = {
   practice: ['practice'] as const,
   sourceTitles: ['words', 'source-titles'] as const,
   retention: ['retention'] as const,
+  reading: ['reading'] as const,
   encounters: (wordId: string) => ['encounters', wordId] as const,
 };
 
@@ -335,6 +337,45 @@ export function useRequeueWord() {
     mutationFn: (id: string) =>
       api(WordResponseSchema, `/api/words/${encodeURIComponent(id)}/requeue`, { method: 'POST' }),
     onSuccess: invalidate,
+  });
+}
+
+// --- daily reading -----------------------------------------------------------
+
+/** Today's cached passage (never calls the AI). */
+export function useReadingToday(enabled = true) {
+  return useQuery({
+    queryKey: keys.reading,
+    queryFn: () => api(ReadingTodayResponseSchema, '/api/reading/today'),
+    enabled,
+  });
+}
+
+/** Generates the first passage of the day, or "New text" (one READING request). */
+export function useGenerateReading() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api(ReadingTodayResponseSchema, '/api/reading/today', { method: 'POST' }),
+    onSuccess: (res) => {
+      qc.setQueryData(keys.reading, res);
+      void qc.invalidateQueries({ queryKey: keys.usage });
+    },
+  });
+}
+
+/** "Done": logs a READING encounter per target word; calling it again adds nothing. */
+export function useCompleteReading() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) =>
+      api(ReadingTodayResponseSchema, `/api/reading/${encodeURIComponent(id)}/complete`, {
+        method: 'POST',
+      }),
+    onSuccess: (res) => {
+      qc.setQueryData(keys.reading, res);
+      void qc.invalidateQueries({ queryKey: keys.allWords });
+      void qc.invalidateQueries({ queryKey: ['encounters'] });
+    },
   });
 }
 

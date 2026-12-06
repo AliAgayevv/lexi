@@ -41,3 +41,12 @@ export async function suggestTermsOn(day: string): Promise<number> {
   });
   return agg._sum.termCount ?? 0;
 }
+
+/** Reading passages requested on a local day ("New text" included; retries count once). */
+export async function readingsOn(day: string): Promise<number> {
+  const agg = await prisma.aiCall.aggregate({
+    where: { purpose: 'READING', day: dayToDb(day) },
+    _sum: { termCount: true },
+  });
+  return agg._sum.termCount ?? 0;
+}

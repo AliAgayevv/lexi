@@ -2,6 +2,8 @@ import Anthropic from '@anthropic-ai/sdk';
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
 import {
   MnemonicModelSchema,
+  ReadingModelSchema,
+  isWellFormedReading,
   normalizeTerm,
   SentenceFeedbackSchema,
   WordSuggestionsModelSchema,
@@ -14,6 +16,8 @@ import type {
   FeedbackOptions,
   MnemonicInput,
   MnemonicResult,
+  ReadingInput,
+  ReadingResult,
   SentenceFeedbackInput,
   SentenceFeedbackResult,
   SuggestInput,
@@ -21,6 +25,8 @@ import type {
 } from './AiProvider.js';
 import {
   MNEMONIC_SYSTEM_PROMPT,
+  READING_SYSTEM_PROMPT,
+  buildReadingPrompt,
   SENTENCE_FEEDBACK_SYSTEM_PROMPT,
   buildMnemonicPrompt,
   buildSentenceFeedbackPrompt,
@@ -30,6 +36,7 @@ import {
 
 const SENTENCE_MAX_TOKENS = 1000;
 const MNEMONIC_MAX_TOKENS = 400;
+const READING_MAX_TOKENS = 1200;
 /** Word suggestions: a base plus a budget per term. */
 export const suggestMaxTokens = (terms: number) => 400 + 350 * terms;
 /** Don't start a retry with less time than this left in the overall budget. */
@@ -139,6 +146,23 @@ export class AnthropicProvider implements AiProvider {
     if (!result.ok) return result;
     const { value, ...usage } = result;
     return { ...usage, mnemonic: value };
+  }
+
+  async readingPassage(
+    input: ReadingInput,
+    options: { maxAttempts: number },
+  ): Promise<ReadingResult> {
+    const result = await this.structured({
+      system: READING_SYSTEM_PROMPT,
+      prompt: buildReadingPrompt(input),
+      maxTokens: READING_MAX_TOKENS,
+      schema: ReadingModelSchema,
+      maxAttempts: options.maxAttempts,
+      accept: isWellFormedReading,
+    });
+    if (!result.ok) return result;
+    const { value, ...usage } = result;
+    return { ...usage, reading: value };
   }
 
   private async structured<T>(req: StructuredRequest<T>): Promise<StructuredResult<T>> {

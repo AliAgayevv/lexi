@@ -22,3 +22,5 @@ export * from './domain/retention.js';
 export * from './domain/newWordSuggestion.js';
 export * from './schemas/stats.js';
 export * from './schemas/encounters.js';
+export * from './schemas/reading.js';
+export * from './domain/reading.js';

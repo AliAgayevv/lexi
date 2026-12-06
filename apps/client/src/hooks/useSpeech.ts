@@ -54,5 +54,28 @@ export function useSpeech() {
     [currentVoice],
   );
 
-  return { supported, speak };
+  /** Reads the parts in order; `onPart` gets the index being read, then null at the end. */
+  const speakParts = useCallback(
+    (parts: readonly string[], onPart: (index: number | null) => void) => {
+      if (!supported) return;
+      window.speechSynthesis.cancel();
+      parts.forEach((text, i) => {
+        const utterance = new SpeechSynthesisUtterance(text);
+        utterance.lang = currentVoice?.lang ?? 'en-US';
+        if (currentVoice) utterance.voice = currentVoice;
+        utterance.rate = 0.95;
+        utterance.onstart = () => onPart(i);
+        if (i === parts.length - 1) utterance.onend = () => onPart(null);
+        utterance.onerror = () => onPart(null);
+        window.speechSynthesis.speak(utterance);
+      });
+    },
+    [currentVoice],
+  );
+
+  const stop = useCallback(() => {
+    if (supported) window.speechSynthesis.cancel();
+  }, []);
+
+  return { supported, speak, speakParts, stop };
 }

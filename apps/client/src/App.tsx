@@ -8,6 +8,7 @@ import { EditWord } from './pages/EditWord';
 import { Login } from './pages/Login';
 import { NotFound } from './pages/NotFound';
 import { Quiz } from './pages/Quiz';
+import { ReadingView } from './pages/ReadingView';
 import { Settings } from './pages/Settings';
 import { PracticePage } from './pages/today/PracticePage';
 import { SessionPage } from './pages/today/SessionPage';
@@ -46,6 +47,7 @@ const router = createBrowserRouter([
           { path: 'session', element: <SessionPage /> },
           { path: 'practice', element: <PracticePage /> },
           { path: 'quiz/:wordId', element: <Quiz /> },
+          { path: 'reading', element: <ReadingView /> },
           { path: 'settings', element: <Settings /> },
           { path: 'words/:id/edit', element: <EditWord /> },
         ],

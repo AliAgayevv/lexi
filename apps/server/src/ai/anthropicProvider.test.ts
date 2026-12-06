@@ -210,3 +210,27 @@ describe('AnthropicProvider.mnemonicHints', () => {
     expect(result.callLog.map((c) => c.errorCode)).toEqual(['MAX_TOKENS', 'MAX_TOKENS']);
   });
 });
+
+describe('AnthropicProvider.readingPassage', () => {
+  const input = {
+    topic: 'a delayed train',
+    targets: [{ term: 'wary', definition: 'careful', partOfSpeech: null }],
+  };
+  const good = {
+    title: 'Late',
+    paragraphs: [Array.from({ length: 140 }, () => 'word').join(' ')],
+    targets: [{ term: 'wary', surfaceForms: ['wary'] }],
+    questions: [0, 1].map(() => ({ question: 'q?', options: ['a', 'b', 'c'], answerIndex: 1 })),
+  };
+
+  it('retries once when the passage is malformed, with structured low-effort output', async () => {
+    const { provider, parse } = providerWith(reply({ ...good, questions: [] }), reply(good));
+    const result = await provider.readingPassage(input, { maxAttempts: 2 });
+    expect(result.ok && result.reading.title).toBe('Late');
+    expect(parse).toHaveBeenCalledTimes(2);
+    expect(parse.mock.calls[0]?.[0]).toMatchObject({
+      thinking: { type: 'disabled' },
+      output_config: { effort: 'low' },
+    });
+  });
+});
