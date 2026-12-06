@@ -10,6 +10,7 @@ import { Quiz } from './Quiz';
 import { RecognitionCard, TypeAnswerCard } from './today/ReviewStep';
 
 const TR = 'isteksiz, gönülsüz';
+const HINT = 'reluctant ≈ “rel-uck”: bad luck makes you slow to act';
 const NOTE = 'reluctant to do — not “reluctant for doing”';
 const word: WordCard = {
   id: 'w1',
@@ -28,7 +29,7 @@ const word: WordCard = {
   sourceTitle: 'Dune',
   contextSentence: 'He was reluctant to leave the planet.',
   collocationNote: NOTE,
-  mnemonic: null,
+  mnemonic: HINT,
 };
 /** Back-of-card details that must stay hidden until the answer is shown. */
 const hiddenBits = () => [
@@ -43,6 +44,7 @@ const card = (over: Partial<ReviewCard>): ReviewCard => ({
   format: 'RECOGNITION',
   cloze: null,
   phrase: null,
+  leech: null,
   isRetry: false,
   previews: null,
   ...over,
@@ -109,5 +111,33 @@ describe('meaning, context and the L1 note stay hidden until the answer is shown
     expectHidden();
     fireEvent.click(screen.getByRole('button', { name: 'Show answer' }));
     expectShown();
+  });
+});
+
+describe('leech banner', () => {
+  it('appears only after the answer, with the three choices', () => {
+    render(
+      wrap(
+        <RecognitionCard
+          card={card({ leech: 'BANNER', word: { ...word, mnemonic: null } })}
+          {...cardProps}
+        />,
+      ),
+    );
+    expect(screen.queryByText(/keeps slipping/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Show answer' }));
+    expect(screen.getByText('This word keeps slipping — add a memory hint?')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Write my own' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Not now' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Write my own' }));
+    expect(screen.getByLabelText('Memory hint')).toBeTruthy();
+  });
+
+  it('shows "Hint not helping? Edit it" instead once a saved hint keeps failing', () => {
+    render(wrap(<RecognitionCard card={card({ leech: 'EDIT_HINT' })} {...cardProps} />));
+    fireEvent.click(screen.getByRole('button', { name: 'Show answer' }));
+    expect(screen.queryByText(/keeps slipping/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Hint not helping? Edit it' }));
+    expect((screen.getByLabelText('Memory hint') as HTMLTextAreaElement).value).toBe(HINT);
   });
 });

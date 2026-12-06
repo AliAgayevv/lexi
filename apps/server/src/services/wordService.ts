@@ -2,6 +2,7 @@ import {
   ERROR_CODES,
   normalizeGroup,
   normalizeTerm,
+  snoozeUntilLapses,
   type BulkCreateResponse,
   type BulkDuplicateCheckResponse,
   type DuplicateCheckResponse,
@@ -275,8 +276,22 @@ export async function updateWord(
   if (patch.sourceType !== undefined) data.sourceType = patch.sourceType;
   if (patch.sourceTitle !== undefined) data.sourceTitle = patch.sourceTitle;
   if (patch.contextSentence !== undefined) data.contextSentence = patch.contextSentence;
-  if (patch.mnemonic !== undefined) data.mnemonic = patch.mnemonic;
+  if (patch.mnemonic !== undefined) {
+    data.mnemonic = patch.mnemonic;
+    // "Hint not helping?" counts lapses from the moment the hint was (re)written.
+    data.mnemonicSetAtLapses = patch.mnemonic === null ? null : current.lapses;
+  }
   return prisma.word.update({ where: { id }, data, include: withEncounterCount });
+}
+
+/** "Not now" on the leech banner: hidden until the next lapse. */
+export async function snoozeLeech(id: string): Promise<WordWithCount> {
+  const word = await getWord(id);
+  return prisma.word.update({
+    where: { id },
+    data: { leechSnoozedUntilLapses: snoozeUntilLapses(word.lapses) },
+    include: withEncounterCount,
+  });
 }
 
 export async function deleteWord(id: string): Promise<void> {

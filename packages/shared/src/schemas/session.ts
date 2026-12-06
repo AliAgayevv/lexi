@@ -65,6 +65,11 @@ export const ReviewCardSchema = z.object({
    * ratings are practice and do not change the schedule.
    */
   previews: RatingPreviewsSchema.nullable(),
+  /**
+   * For leeches, after the answer: BANNER = "add a memory hint?", EDIT_HINT = "Hint not
+   * helping? Edit it". Null otherwise.
+   */
+  leech: z.enum(['BANNER', 'EDIT_HINT']).nullable(),
 });
 export type ReviewCard = z.infer<typeof ReviewCardSchema>;
 

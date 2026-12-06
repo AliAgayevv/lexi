@@ -4,6 +4,7 @@ import {
   BulkDuplicateCheckResponseSchema,
   DuplicateCheckResponseSchema,
   MeResponseSchema,
+  MnemonicSuggestResponseSchema,
   PracticeResponseSchema,
   QuizResponseSchema,
   ReviewResponseSchema,
@@ -179,6 +180,43 @@ export function suggestWords(terms: string[]) {
   return api(WordSuggestResponseSchema, '/api/ai/word-suggest', {
     method: 'POST',
     body: { terms },
+  });
+}
+
+/** Two memory-hint options for a leech (AI, counts toward the daily suggestion limit). */
+export function suggestMnemonic(wordId: string) {
+  return api(MnemonicSuggestResponseSchema, '/api/ai/mnemonic', {
+    method: 'POST',
+    body: { wordId },
+  });
+}
+
+/**
+ * Saves (or clears) a word's memory hint. Today is left alone on purpose: the card being
+ * reviewed must not jump while the user is still on it.
+ */
+export function useSaveMnemonic(wordId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (mnemonic: string | null) =>
+      api(WordResponseSchema, `/api/words/${encodeURIComponent(wordId)}`, {
+        method: 'PATCH',
+        body: { mnemonic },
+      }),
+    onSuccess: (res) => {
+      qc.setQueryData(keys.word(wordId), res);
+      void qc.invalidateQueries({ queryKey: keys.allWords });
+    },
+  });
+}
+
+/** "Not now" on the leech banner: hidden until the next lapse. */
+export function useSnoozeLeech(wordId: string) {
+  return useMutation({
+    mutationFn: () =>
+      api(WordResponseSchema, `/api/words/${encodeURIComponent(wordId)}/leech/snooze`, {
+        method: 'POST',
+      }),
   });
 }
 

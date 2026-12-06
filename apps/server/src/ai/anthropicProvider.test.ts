@@ -184,3 +184,29 @@ describe('AnthropicProvider.suggestWordFields', () => {
     expect(result).toMatchObject({ ok: false, errorCode: 'MAX_TOKENS', calls: 2 });
   });
 });
+
+describe('AnthropicProvider.mnemonicHints', () => {
+  const input = {
+    term: 'reluctant',
+    definition: 'unwilling',
+    partOfSpeech: 'adjective',
+    nativeLanguage: 'Turkish',
+  };
+
+  it('uses structured output with the low-effort settings', async () => {
+    const { provider, parse } = providerWith(reply({ parts: null, keyword: 'a hint' }));
+    const result = await provider.mnemonicHints(input, { maxAttempts: 2 });
+    expect(result.ok && result.mnemonic).toEqual({ parts: null, keyword: 'a hint' });
+    expect(parse.mock.calls[0]?.[0]).toMatchObject({
+      thinking: { type: 'disabled' },
+      output_config: { effort: 'low' },
+    });
+  });
+
+  it('treats max_tokens as an error and retries once', async () => {
+    const { provider } = providerWith(reply({}, 'max_tokens'), reply({}, 'max_tokens'));
+    const result = await provider.mnemonicHints(input, { maxAttempts: 2 });
+    expect(result.ok).toBe(false);
+    expect(result.callLog.map((c) => c.errorCode)).toEqual(['MAX_TOKENS', 'MAX_TOKENS']);
+  });
+});

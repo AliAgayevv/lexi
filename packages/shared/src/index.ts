@@ -16,3 +16,5 @@ export * from './schemas/suggest.js';
 export * from './domain/entryText.js';
 export * from './domain/frequency.js';
 export * from './domain/introRecall.js';
+export * from './domain/leech.js';
+export * from './schemas/mnemonic.js';

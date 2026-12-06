@@ -1,5 +1,6 @@
 import {
   ERROR_CODES,
+  leechPrompt,
   type IntroduceBody,
   type PracticeResponse,
   type RatingPreviews,
@@ -133,6 +134,7 @@ function toReviewCard(
           ? withAccepted(collocation, collocation.base)
           : null,
     phrase: format === 'PRODUCTION' && phrase ? withAccepted(phrase, phrase.answer) : null,
+    leech: leechPrompt(word),
     isRetry,
     // A retry already had today's (scheduling) rating, so rating it again is practice.
     previews: isRetry ? null : toPreviews(scheduler, word, now),

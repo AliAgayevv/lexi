@@ -1,5 +1,6 @@
 import {
   ERROR_CODES,
+  isLeechAfter,
   type Rating,
   type ReviewBody,
   type ReviewFormat,
@@ -13,6 +14,7 @@ import { dayToDb, dbToDay } from '../domain/dates.js';
 import { shouldGraduate } from '../domain/graduation.js';
 import { applyRating, createScheduler, type CardFields } from '../domain/scheduler.js';
 import { dayContext, getToday, type DayContext } from './sessionService.js';
+import { getSettings } from './settingsService.js';
 
 const schedulerPromise = createScheduler();
 
@@ -37,6 +39,7 @@ export async function recordReview(
 ): Promise<ReviewResult> {
   const scheduler = await schedulerPromise;
   const reviewDay = dayToDb(ctx.day);
+  const { leechThreshold } = await getSettings();
 
   return prisma.$transaction(async (tx) => {
     const word = await tx.word.findUnique({ where: { id: input.wordId } });
@@ -94,7 +97,12 @@ export async function recordReview(
 
     await tx.word.update({
       where: { id: word.id },
-      data: { ...next, ...(graduated ? { status: 'LEARNED', learnedAt: ctx.now } : {}) },
+      data: {
+        ...next,
+        // Leech status only follows lapses; the FSRS schedule itself is unchanged.
+        isLeech: isLeechAfter(word.isLeech, next.lapses, leechThreshold),
+        ...(graduated ? { status: 'LEARNED', learnedAt: ctx.now } : {}),
+      },
     });
     return { scheduled: true, graduated, nextDue: next.due.toISOString() };
   });

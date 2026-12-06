@@ -1,5 +1,6 @@
 import type {
   DictionarySense,
+  MnemonicModel,
   SentenceFeedback,
   SentenceMode,
   WordSuggestionModel,
@@ -65,6 +66,17 @@ export type SuggestResult =
   | ({ ok: true; suggestions: WordSuggestionModel[] } & AiUsage)
   | ({ ok: false; errorCode: string } & AiUsage);
 
+export interface MnemonicInput {
+  term: string;
+  definition: string;
+  partOfSpeech: string | null;
+  /** Language name for the keyword mnemonic, e.g. "Turkish". */
+  nativeLanguage: string;
+}
+
+export type MnemonicResult =
+  ({ ok: true; mnemonic: MnemonicModel } & AiUsage) | ({ ok: false; errorCode: string } & AiUsage);
+
 /** A provider of AI features. Lets another vendor be added without touching callers. */
 export interface AiProvider {
   readonly name: string;
@@ -75,4 +87,6 @@ export interface AiProvider {
   ): Promise<SentenceFeedbackResult>;
   /** Fills definition, examples, note, translation and confusables for 1–10 terms. */
   suggestWordFields(input: SuggestInput, options: { maxAttempts: number }): Promise<SuggestResult>;
+  /** Two memory-hint options for a word that keeps slipping. */
+  mnemonicHints(input: MnemonicInput, options: { maxAttempts: number }): Promise<MnemonicResult>;
 }

@@ -9,6 +9,7 @@ import {
 } from '@lexi/shared';
 import { errorMessage } from '../../api/http';
 import { CardBackCollocations, CardBackNotes, hasCardBackExtras } from '../../components/CardBack';
+import { LeechBanner } from '../../components/LeechBanner';
 import { useSubmitReview } from '../../api/queries';
 import {
   Button,
@@ -119,6 +120,7 @@ export function RecognitionCard({ card, busy, onRate, error }: CardProps) {
           </RevealSection>
         )}
       </StudyCard>
+      {revealed && <LeechBanner card={card} />}
       {error}
       <Spacer />
       {revealed ? (
@@ -294,6 +296,7 @@ export function TypeAnswerCard({ card, busy, onRate, error }: CardProps) {
               <strong className="font-semibold">Not quite</strong> — it's “{shownAnswer}”
             </FeedbackBanner>
           )}
+          <LeechBanner card={card} />
         </>
       )}
       {error}

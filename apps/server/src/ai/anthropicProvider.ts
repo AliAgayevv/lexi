@@ -1,25 +1,35 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
-import { normalizeTerm, SentenceFeedbackSchema, WordSuggestionsModelSchema } from '@lexi/shared';
+import {
+  MnemonicModelSchema,
+  normalizeTerm,
+  SentenceFeedbackSchema,
+  WordSuggestionsModelSchema,
+} from '@lexi/shared';
 import type { z } from 'zod';
 import type {
   AiCallRecord,
   AiProvider,
   AiUsage,
   FeedbackOptions,
+  MnemonicInput,
+  MnemonicResult,
   SentenceFeedbackInput,
   SentenceFeedbackResult,
   SuggestInput,
   SuggestResult,
 } from './AiProvider.js';
 import {
+  MNEMONIC_SYSTEM_PROMPT,
   SENTENCE_FEEDBACK_SYSTEM_PROMPT,
+  buildMnemonicPrompt,
   buildSentenceFeedbackPrompt,
   buildWordSuggestPrompt,
   wordSuggestSystemPrompt,
 } from './prompts.js';
 
 const SENTENCE_MAX_TOKENS = 1000;
+const MNEMONIC_MAX_TOKENS = 400;
 /** Word suggestions: a base plus a budget per term. */
 export const suggestMaxTokens = (terms: number) => 400 + 350 * terms;
 /** Don't start a retry with less time than this left in the overall budget. */
@@ -112,6 +122,23 @@ export class AnthropicProvider implements AiProvider {
     if (!result.ok) return result;
     const { value, ...usage } = result;
     return { ...usage, suggestions: value.suggestions };
+  }
+
+  async mnemonicHints(
+    input: MnemonicInput,
+    options: { maxAttempts: number },
+  ): Promise<MnemonicResult> {
+    const result = await this.structured({
+      system: MNEMONIC_SYSTEM_PROMPT,
+      prompt: buildMnemonicPrompt(input),
+      maxTokens: MNEMONIC_MAX_TOKENS,
+      schema: MnemonicModelSchema,
+      maxAttempts: options.maxAttempts,
+      accept: () => true,
+    });
+    if (!result.ok) return result;
+    const { value, ...usage } = result;
+    return { ...usage, mnemonic: value };
   }
 
   private async structured<T>(req: StructuredRequest<T>): Promise<StructuredResult<T>> {

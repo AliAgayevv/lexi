@@ -34,3 +34,4 @@ export { CollocationNote } from './CollocationNote';
 export { MoreSection } from './MoreSection';
 export { OriginNote } from './OriginNote';
 export { SourceQuote } from './SourceQuote';
+export { MnemonicNote } from './MnemonicNote';

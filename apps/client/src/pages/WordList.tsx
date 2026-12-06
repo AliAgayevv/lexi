@@ -13,6 +13,7 @@ import {
   FilterChip,
   FrequencyPill,
   Loading,
+  MnemonicNote,
   PageHeader,
   SmallButton,
   Spacer,
@@ -154,6 +155,7 @@ function WordRow({ word, first }: { word: WordDto; first: boolean }) {
           {word.examples.map((e) => (
             <ExampleBox key={e} sentence={e} term={word.term} />
           ))}
+          {word.mnemonic && <MnemonicNote text={word.mnemonic} />}
           {word.definitionSource === 'DICTIONARY_AI' && <DictionaryAttribution />}
           {band && <p className="m-0 text-[13px] text-muted">{FREQUENCY_HINT}</p>}
           {(word.confusableGroup || word.lapses > 0) && (

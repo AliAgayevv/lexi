@@ -1,5 +1,5 @@
 import type { WordCard } from '@lexi/shared';
-import { CollocationList, CollocationNote, OriginNote, SourceQuote } from './ui';
+import { CollocationList, CollocationNote, MnemonicNote, OriginNote, SourceQuote } from './ui';
 
 /**
  * Back-of-card extras. Callers render them only once the answer is shown: the collocation
@@ -19,6 +19,8 @@ export function CardBackNotes({ word }: { word: WordCard }) {
   const origin = word.entryType === 'IDIOM' ? word.origin : null;
   return (
     <>
+      {/* Set on the card only while the word is a leech. */}
+      {word.mnemonic && <MnemonicNote text={word.mnemonic} />}
       {origin && <OriginNote origin={origin} />}
       {word.contextSentence ? (
         <SourceQuote sentence={word.contextSentence} title={word.sourceTitle} term={word.term} />

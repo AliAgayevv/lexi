@@ -33,10 +33,10 @@ export function aiCallsOn(purpose: AiPurpose, day: string): Promise<number> {
   return prisma.aiCall.count({ where: { purpose, day: dayToDb(day) } });
 }
 
-/** Terms requested from word-suggest on a local day (suggest limit). */
+/** Terms requested from word-suggest and memory-hint suggestions on a local day (suggest limit). */
 export async function suggestTermsOn(day: string): Promise<number> {
   const agg = await prisma.aiCall.aggregate({
-    where: { purpose: 'WORD_SUGGEST', day: dayToDb(day) },
+    where: { purpose: { in: ['WORD_SUGGEST', 'MNEMONIC'] }, day: dayToDb(day) },
     _sum: { termCount: true },
   });
   return agg._sum.termCount ?? 0;

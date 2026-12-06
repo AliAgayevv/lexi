@@ -6,7 +6,12 @@ const a = (wordId: string, rating: 'GOOD' | 'AGAIN' = 'GOOD') => ({ wordId, rati
 describe('introAttemptsProblem', () => {
   const pending = new Set(['w1', 'w2']);
   it('accepts up to 4 attempts per word', () => {
-    expect(introAttemptsProblem([a('w1', 'AGAIN'), a('w1'), a('w1', 'AGAIN'), a('w1'), a('w2')], pending)).toBeNull();
+    expect(
+      introAttemptsProblem(
+        [a('w1', 'AGAIN'), a('w1'), a('w1', 'AGAIN'), a('w1'), a('w2')],
+        pending,
+      ),
+    ).toBeNull();
   });
   it('rejects a 5th attempt', () => {
     const five = [a('w1'), a('w1'), a('w1'), a('w1'), a('w1'), a('w2')];
@@ -31,6 +36,10 @@ describe('introReviewLogs', () => {
       expect(r.source).toBe('INTRO_RECALL');
       expect(r.scheduled).toBe(false);
     }
-    expect(rows.map((r) => r.reviewedAt.getTime())).toEqual([now.getTime() - 3, now.getTime() - 2, now.getTime() - 1]);
+    expect(rows.map((r) => r.reviewedAt.getTime())).toEqual([
+      now.getTime() - 3,
+      now.getTime() - 2,
+      now.getTime() - 1,
+    ]);
   });
 });

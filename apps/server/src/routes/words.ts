@@ -64,6 +64,12 @@ wordsRouter.patch('/:id', async (req, res) => {
   res.json(body);
 });
 
+wordsRouter.post('/:id/leech/snooze', async (req, res) => {
+  const { id } = parse(IdParamSchema, req.params);
+  const body: WordResponse = { word: words.toWordDto(await words.snoozeLeech(id)) };
+  res.json(body);
+});
+
 wordsRouter.delete('/:id', async (req, res) => {
   const { id } = parse(IdParamSchema, req.params);
   await words.deleteWord(id);

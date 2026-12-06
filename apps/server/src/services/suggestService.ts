@@ -37,7 +37,7 @@ export function checkSuggestLimit(requested: number, usedToday: number, limit: n
   return remaining - requested;
 }
 
-function languageName(code: string): string {
+export function languageName(code: string): string {
   try {
     return new Intl.DisplayNames(['en'], { type: 'language' }).of(code) ?? code;
   } catch {
