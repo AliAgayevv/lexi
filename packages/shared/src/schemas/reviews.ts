@@ -7,7 +7,8 @@ export const ReviewBodySchema = z.object({
   wordId: z.string().min(1).max(64),
   rating: z.enum(RATINGS),
   format: z.enum(REVIEW_FORMATS),
-  source: z.enum(REVIEW_SOURCES),
+  /** INTRO_RECALL is logged by POST /api/session/introduce only. */
+  source: z.enum(REVIEW_SOURCES).exclude(['INTRO_RECALL']),
   responseMs: z.number().int().min(0).max(3_600_000).optional(),
   typedAnswer: z.string().max(200).optional(),
   /** The user pressed "I was right" over the auto-check. */

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { QUEUE_ORDERS } from '../enums.js';
 import { TimeOfDaySchema } from './common.js';
 
 export function isValidTimeZone(tz: string): boolean {
@@ -25,6 +26,14 @@ export const SettingsSchema = z.object({
   /** ISO 639 code of the optional translation field, e.g. "tr". */
   nativeLanguage: z.string().regex(/^[a-z]{2,3}$/, 'Use a language code like "tr"'),
   suggestTranslation: z.boolean(),
+  /** Correct answers each new word needs in the introduction-day recall round. */
+  introRecallTarget: z.number().int().min(1).max(4),
+  /** Lapses after which a word counts as a leech and offers a memory hint. */
+  leechThreshold: z.number().int().min(2).max(20),
+  /** Which queued words are introduced next. */
+  queueOrder: z.enum(QUEUE_ORDERS),
+  /** Mini-reading passages per day, "New text" included. */
+  dailyReadingLimit: z.number().int().min(0).max(20),
 });
 export type Settings = z.infer<typeof SettingsSchema>;
 

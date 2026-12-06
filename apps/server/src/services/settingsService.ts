@@ -16,6 +16,10 @@ function toSettings(row: SettingsRow): Settings {
     dailySuggestLimit: row.dailySuggestLimit,
     nativeLanguage: row.nativeLanguage,
     suggestTranslation: row.suggestTranslation,
+    introRecallTarget: row.introRecallTarget,
+    leechThreshold: row.leechThreshold,
+    queueOrder: row.queueOrder,
+    dailyReadingLimit: row.dailyReadingLimit,
   };
 }
 

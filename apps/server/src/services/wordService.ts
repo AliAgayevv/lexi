@@ -16,7 +16,11 @@ import { conflict, notFound } from '../lib/errors.js';
 import { prisma, type Prisma, type Word } from '../lib/prisma.js';
 import { emptyCard } from '../domain/scheduler.js';
 
-export function toWordDto(w: Word): WordDto {
+/** A word row, optionally with its encounter count (`include: withEncounterCount`). */
+export type WordWithCount = Word & { _count?: { encounters: number } };
+export const withEncounterCount = { _count: { select: { encounters: true } } } as const;
+
+export function toWordDto(w: WordWithCount): WordDto {
   return {
     id: w.id,
     term: w.term,
@@ -29,6 +33,18 @@ export function toWordDto(w: Word): WordDto {
     phonetic: w.phonetic,
     audioUrl: w.audioUrl,
     definitionSource: w.definitionSource,
+    entryType: w.entryType,
+    origin: w.origin,
+    collocations: w.collocations,
+    l1Mismatch: w.l1Mismatch,
+    collocationNote: w.collocationNote,
+    frequencyRank: w.frequencyRank,
+    sourceType: w.sourceType,
+    sourceTitle: w.sourceTitle,
+    contextSentence: w.contextSentence,
+    isLeech: w.isLeech,
+    mnemonic: w.mnemonic,
+    encounterCount: w._count?.encounters ?? 0,
     status: w.status,
     state: w.state,
     due: w.due.toISOString(),
@@ -52,6 +68,15 @@ export function toWordCard(w: Word): WordCard {
     translation: w.translation,
     phonetic: w.phonetic,
     audioUrl: w.audioUrl,
+    entryType: w.entryType,
+    origin: w.entryType === 'IDIOM' ? w.origin : null,
+    collocations: w.collocations,
+    collocationNote: w.collocationNote,
+    sourceType: w.sourceType,
+    sourceTitle: w.sourceTitle,
+    contextSentence: w.contextSentence,
+    // The hint is shown on the card only while the word keeps slipping.
+    mnemonic: w.isLeech ? w.mnemonic : null,
   };
 }
 
@@ -68,6 +93,15 @@ function wordData(input: WordInputParsed) {
     phonetic: input.phonetic,
     audioUrl: input.audioUrl,
     definitionSource: input.definitionSource ?? 'MANUAL',
+    entryType: input.entryType ?? 'WORD',
+    origin: input.origin,
+    collocations: input.collocations ?? [],
+    l1Mismatch: input.l1Mismatch ?? false,
+    collocationNote: input.collocationNote,
+    sourceType: input.sourceType ?? (input.sourceTitle || input.contextSentence ? 'OTHER' : null),
+    sourceTitle: input.sourceTitle,
+    contextSentence: input.contextSentence,
+    mnemonic: input.mnemonic,
   };
 }
 
@@ -80,6 +114,8 @@ export async function getCounts(): Promise<WordCounts> {
 export async function listWords(query: WordListQuery): Promise<WordDto[]> {
   const where: Prisma.WordWhereInput = {};
   if (query.status) where.status = query.status;
+  if (query.entryType) where.entryType = query.entryType;
+  if (query.sourceTitle) where.sourceTitle = { equals: query.sourceTitle, mode: 'insensitive' };
   if (query.q) {
     where.OR = [
       { term: { contains: query.q, mode: 'insensitive' } },
@@ -91,12 +127,13 @@ export async function listWords(query: WordListQuery): Promise<WordDto[]> {
     where,
     orderBy: [{ status: 'asc' }, { due: 'asc' }, { queuedAt: 'asc' }],
     take: 1000,
+    include: withEncounterCount,
   });
   return words.map(toWordDto);
 }
 
-export async function getWord(id: string): Promise<Word> {
-  const word = await prisma.word.findUnique({ where: { id } });
+export async function getWord(id: string): Promise<WordWithCount> {
+  const word = await prisma.word.findUnique({ where: { id }, include: withEncounterCount });
   if (!word) throw notFound('Word');
   return word;
 }
@@ -182,7 +219,10 @@ export async function bulkCreate(
   return { created: toCreate.length, skippedDuplicates: skipped, queueSize };
 }
 
-export async function updateWord(id: string, patch: Partial<WordInputParsed>): Promise<Word> {
+export async function updateWord(
+  id: string,
+  patch: Partial<WordInputParsed>,
+): Promise<WordWithCount> {
   await getWord(id);
   const data: Prisma.WordUpdateInput = {};
   if (patch.term !== undefined) {
@@ -199,7 +239,16 @@ export async function updateWord(id: string, patch: Partial<WordInputParsed>): P
   if (patch.phonetic !== undefined) data.phonetic = patch.phonetic;
   if (patch.audioUrl !== undefined) data.audioUrl = patch.audioUrl;
   if (patch.definitionSource !== undefined) data.definitionSource = patch.definitionSource;
-  return prisma.word.update({ where: { id }, data });
+  if (patch.entryType !== undefined) data.entryType = patch.entryType;
+  if (patch.origin !== undefined) data.origin = patch.origin;
+  if (patch.collocations !== undefined) data.collocations = patch.collocations;
+  if (patch.l1Mismatch !== undefined) data.l1Mismatch = patch.l1Mismatch;
+  if (patch.collocationNote !== undefined) data.collocationNote = patch.collocationNote;
+  if (patch.sourceType !== undefined) data.sourceType = patch.sourceType;
+  if (patch.sourceTitle !== undefined) data.sourceTitle = patch.sourceTitle;
+  if (patch.contextSentence !== undefined) data.contextSentence = patch.contextSentence;
+  if (patch.mnemonic !== undefined) data.mnemonic = patch.mnemonic;
+  return prisma.word.update({ where: { id }, data, include: withEncounterCount });
 }
 
 export async function deleteWord(id: string): Promise<void> {
@@ -211,7 +260,7 @@ export async function deleteWord(id: string): Promise<void> {
  * Moves a word back to the end of the new-word queue with a fresh FSRS card. Review
  * history is kept, but graduation only counts reviews after the next introduction.
  */
-export async function requeueWord(id: string): Promise<Word> {
+export async function requeueWord(id: string): Promise<WordWithCount> {
   await getWord(id);
   const now = new Date();
   return prisma.word.update({
@@ -223,6 +272,11 @@ export async function requeueWord(id: string): Promise<Word> {
       introducedAt: null,
       learnedAt: null,
       introducedInSessionId: null,
+      // A fresh card starts with no lapses, so it is no longer a leech.
+      isLeech: false,
+      leechSnoozedUntilLapses: null,
+      mnemonicSetAtLapses: null,
     },
+    include: withEncounterCount,
   });
 }

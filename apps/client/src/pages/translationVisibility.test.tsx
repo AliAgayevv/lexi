@@ -20,6 +20,14 @@ const word: WordCard = {
   translation: TR,
   phonetic: '/rɪˈlʌktənt/',
   audioUrl: null,
+  entryType: 'WORD',
+  origin: null,
+  collocations: [],
+  collocationNote: null,
+  sourceType: null,
+  sourceTitle: null,
+  contextSentence: null,
+  mnemonic: null,
 };
 const card = (over: Partial<ReviewCard>): ReviewCard => ({
   word,

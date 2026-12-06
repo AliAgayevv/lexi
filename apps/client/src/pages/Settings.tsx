@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router';
-import type { Settings as SettingsValues } from '@lexi/shared';
+import type { QueueOrder, Settings as SettingsValues } from '@lexi/shared';
 import { errorMessage } from '../api/http';
 import { useLogout, useSettings, useUpdateSettings } from '../api/queries';
 import {
@@ -10,6 +10,7 @@ import {
   Field,
   Loading,
   Panel,
+  Select,
   SessionHeader,
   TextInput,
   languageName,
@@ -62,6 +63,10 @@ function SettingsForm({
     quietHoursEnd: initial.quietHoursEnd ?? '',
     dailySuggestLimit: String(initial.dailySuggestLimit),
     nativeLanguage: initial.nativeLanguage,
+    introRecallTarget: String(initial.introRecallTarget),
+    leechThreshold: String(initial.leechThreshold),
+    queueOrder: initial.queueOrder as string,
+    dailyReadingLimit: String(initial.dailyReadingLimit),
   });
   const [suggestTranslation, setSuggestTranslation] = useState(initial.suggestTranslation);
   const set = (key: keyof typeof values) => (e: { target: { value: string } }) =>
@@ -82,6 +87,10 @@ function SettingsForm({
       dailySuggestLimit: Number(values.dailySuggestLimit),
       nativeLanguage: values.nativeLanguage.trim().toLowerCase(),
       suggestTranslation,
+      introRecallTarget: Number(values.introRecallTarget),
+      leechThreshold: Number(values.leechThreshold),
+      queueOrder: values.queueOrder as QueueOrder,
+      dailyReadingLimit: Number(values.dailyReadingLimit),
     });
   };
 
@@ -100,6 +109,45 @@ function SettingsForm({
           />
         )}
       </Field>
+      <Field
+        label="Order of new words"
+        hint="Most common first still introduces words waiting over 30 days first."
+      >
+        {(id) => (
+          <Select id={id} value={values.queueOrder} onChange={set('queueOrder')}>
+            <option value="FIFO">Oldest first (as added)</option>
+            <option value="FREQUENCY">Most common first</option>
+          </Select>
+        )}
+      </Field>
+      <div className="grid grid-cols-2 gap-2.5">
+        <Field label="Quick recall target" hint="Correct answers per new word (1–4).">
+          {(id) => (
+            <TextInput
+              id={id}
+              type="number"
+              inputMode="numeric"
+              min={1}
+              max={4}
+              value={values.introRecallTarget}
+              onChange={set('introRecallTarget')}
+            />
+          )}
+        </Field>
+        <Field label="Memory-hint after" hint="Lapses before a word is “stubborn”.">
+          {(id) => (
+            <TextInput
+              id={id}
+              type="number"
+              inputMode="numeric"
+              min={2}
+              max={20}
+              value={values.leechThreshold}
+              onChange={set('leechThreshold')}
+            />
+          )}
+        </Field>
+      </div>
       <Field label="Quiz notification times" hint="24-hour times, separated by commas.">
         {(id) => (
           <TextInput
@@ -177,6 +225,21 @@ function SettingsForm({
               max={1000}
               value={values.dailySuggestLimit}
               onChange={set('dailySuggestLimit')}
+            />
+          )}
+        </Field>
+      )}
+      {aiConfigured && (
+        <Field label="Daily reading limit" hint="Mini-reading texts per day, “New text” included.">
+          {(id) => (
+            <TextInput
+              id={id}
+              type="number"
+              inputMode="numeric"
+              min={0}
+              max={20}
+              value={values.dailyReadingLimit}
+              onChange={set('dailyReadingLimit')}
             />
           )}
         </Field>

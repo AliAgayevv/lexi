@@ -1,5 +1,11 @@
 import { z } from 'zod';
-import { CARD_STATES, DEFINITION_SOURCES, WORD_STATUSES } from '../enums.js';
+import {
+  CARD_STATES,
+  DEFINITION_SOURCES,
+  ENTRY_TYPES,
+  SOURCE_TYPES,
+  WORD_STATUSES,
+} from '../enums.js';
 import { IsoDateTimeSchema } from './common.js';
 
 const optionalText = (max: number) =>
@@ -11,6 +17,17 @@ const optionalText = (max: number) =>
     .transform((v) => (v == null || v === '' ? null : v));
 
 export const TRANSLATION_MAX = 60;
+export const COLLOCATIONS_MAX = 3;
+export const COLLOCATION_MAX = 40;
+export const COLLOCATION_NOTE_MAX = 120;
+export const ORIGIN_MAX = 200;
+export const SOURCE_TITLE_MAX = 120;
+export const CONTEXT_SENTENCE_MAX = 300;
+export const MNEMONIC_MAX = 200;
+
+export const CollocationsSchema = z
+  .array(z.string().trim().min(1).max(COLLOCATION_MAX, `At most ${COLLOCATION_MAX} characters`))
+  .max(COLLOCATIONS_MAX, `At most ${COLLOCATIONS_MAX} collocations`);
 
 export const WordInputSchema = z.object({
   term: z.string().trim().min(1, 'Term is required').max(100),
@@ -32,6 +49,24 @@ export const WordInputSchema = z.object({
     .transform((v) => v ?? null),
   /** Omitted on update = unchanged; omitted on create = MANUAL. */
   definitionSource: z.enum(DEFINITION_SOURCES).optional(),
+  /** Omitted on update = unchanged; omitted on create = WORD. */
+  entryType: z.enum(ENTRY_TYPES).optional(),
+  /** IDIOM only (ignored otherwise): the literal origin or image behind it. */
+  origin: optionalText(ORIGIN_MAX),
+  /** Omitted on update = unchanged; omitted on create = []. */
+  collocations: CollocationsSchema.optional(),
+  l1Mismatch: z.boolean().optional(),
+  /** E.g. "make a decision — not 'give a decision' (Turkish: karar vermek)". */
+  collocationNote: optionalText(COLLOCATION_NOTE_MAX),
+  sourceType: z
+    .enum(SOURCE_TYPES)
+    .nullish()
+    .transform((v) => v ?? null),
+  sourceTitle: optionalText(SOURCE_TITLE_MAX),
+  /** The original sentence where the word was met. */
+  contextSentence: optionalText(CONTEXT_SENTENCE_MAX),
+  /** Memory hint, shown for leeches. */
+  mnemonic: optionalText(MNEMONIC_MAX),
 });
 export type WordInput = z.input<typeof WordInputSchema>;
 export type WordInputParsed = z.output<typeof WordInputSchema>;
@@ -55,6 +90,8 @@ export type BulkCreateBody = z.input<typeof BulkCreateBodySchema>;
 export const WordListQuerySchema = z.object({
   q: z.string().trim().max(100).optional(),
   status: z.enum(WORD_STATUSES).optional(),
+  entryType: z.enum(ENTRY_TYPES).optional(),
+  sourceTitle: z.string().trim().min(1).max(SOURCE_TITLE_MAX).optional(),
 });
 export type WordListQuery = z.infer<typeof WordListQuerySchema>;
 
@@ -70,6 +107,19 @@ export const WordDtoSchema = z.object({
   phonetic: z.string().nullable(),
   audioUrl: z.string().nullable(),
   definitionSource: z.enum(DEFINITION_SOURCES),
+  entryType: z.enum(ENTRY_TYPES),
+  origin: z.string().nullable(),
+  collocations: z.array(z.string()),
+  l1Mismatch: z.boolean(),
+  collocationNote: z.string().nullable(),
+  frequencyRank: z.number().int().nullable(),
+  sourceType: z.enum(SOURCE_TYPES).nullable(),
+  sourceTitle: z.string().nullable(),
+  contextSentence: z.string().nullable(),
+  isLeech: z.boolean(),
+  mnemonic: z.string().nullable(),
+  /** "Seen N× outside reviews". */
+  encounterCount: z.number().int(),
   status: z.enum(WORD_STATUSES),
   state: z.enum(CARD_STATES),
   due: IsoDateTimeSchema,

@@ -39,12 +39,15 @@ enum ReviewFormat {
   PRODUCTION
   CLOZE
   SENTENCE
+  COLLOCATION_CLOZE
 }
 
 enum ReviewSource {
   SESSION
   QUIZ_NOTIFICATION
   SENTENCE_TASK
+  /// quick recall round on the introduction day: log-only, never touches FSRS or stats
+  INTRO_RECALL
 }
 
 enum Verdict {
@@ -68,6 +71,36 @@ enum DefinitionSource {
 enum AiPurpose {
   SENTENCE_FEEDBACK
   WORD_SUGGEST
+  MNEMONIC
+  READING
+}
+
+enum EntryType {
+  WORD
+  COLLOCATION
+  IDIOM
+}
+
+/// Where the user met a word.
+enum SourceType {
+  BOOK
+  FILM
+  SERIES
+  ARTICLE
+  OTHER
+}
+
+enum EncounterKind {
+  /// "I met it again" in real life
+  WILD
+  /// a target word of a daily mini reading
+  READING
+}
+
+/// Which queued words are introduced next.
+enum QueueOrder {
+  FIFO
+  FREQUENCY
 }
 
 enum SessionStep {
@@ -78,29 +111,50 @@ enum SessionStep {
 }
 
 model Word {
-  id               String           @id @default(cuid())
-  term             String
+  id                      String           @id @default(cuid())
+  term                    String
   /// lowercase + trimmed term, for duplicate warnings
-  termNormalized   String
-  definition       String
-  examples         String[]
-  partOfSpeech     String?
-  notes            String?
+  termNormalized          String
+  definition              String
+  examples                String[]
+  partOfSpeech            String?
+  notes                   String?
   /// normalized confusable-group tag, e.g. "reluctant/hesitant"
-  confusableGroup  String?
+  confusableGroup         String?
   /// optional short meaning in the user's native language (Settings.nativeLanguage)
-  translation      String?
+  translation             String?
   /// IPA, e.g. "/ˈkændɪd/"
-  phonetic         String?
-  audioUrl         String?
-  definitionSource DefinitionSource @default(MANUAL)
-  status           WordStatus       @default(QUEUED)
+  phonetic                String?
+  audioUrl                String?
+  definitionSource        DefinitionSource @default(MANUAL)
+  entryType               EntryType        @default(WORD)
+  /// IDIOM only: the literal origin or image behind it (well established only)
+  origin                  String?
+  /// 0–3 common collocations, e.g. "make a decision"
+  collocations            String[]         @default([])
+  /// a key collocation is built differently in the user's native language
+  l1Mismatch              Boolean          @default(false)
+  collocationNote         String?
+  /// rank in the bundled subtitle frequency list (lemma or surface form, whichever is more common)
+  frequencyRank           Int?
+  sourceType              SourceType?
+  sourceTitle             String?
+  /// the original sentence where the user met the word
+  contextSentence         String?
+  /// lapses >= Settings.leechThreshold (sticky until the word is moved back to the queue)
+  isLeech                 Boolean          @default(false)
+  /// "Not now" on the leech banner: hidden until lapses reach this value
+  leechSnoozedUntilLapses Int?
+  mnemonic                String?
+  /// lapses when the mnemonic was last saved ("Hint not helping?" after 2 more)
+  mnemonicSetAtLapses     Int?
+  status                  WordStatus       @default(QUEUED)
   /// FIFO key of the new-word queue; "move back to queue" resets it
-  queuedAt         DateTime         @default(now())
-  introducedAt     DateTime?
-  learnedAt        DateTime?
-  createdAt        DateTime         @default(now())
-  updatedAt        DateTime         @updatedAt
+  queuedAt                DateTime         @default(now())
+  introducedAt            DateTime?
+  learnedAt               DateTime?
+  createdAt               DateTime         @default(now())
+  updatedAt               DateTime         @updatedAt
 
   // FSRS card (one per word, FSRS-6 via ts-fsrs DefaultScheduler)
   due            DateTime  @default(now())
@@ -122,8 +176,10 @@ model Word {
   reviews       ReviewLog[]
   sentenceLinks SentenceAttemptWord[]
   quizPushes    QuizPush[]
+  encounters    Encounter[]
 
   @@index([status, queuedAt])
+  @@index([sourceTitle])
   @@index([status, due])
   @@index([termNormalized])
 }
@@ -227,19 +283,27 @@ model QuizPush {
 }
 
 model Settings {
-  id                 Int      @id @default(1)
-  newWordsPerDay     Int      @default(6)
-  quizTimes          String[] @default(["11:00", "15:00", "19:00"])
-  timezone           String   @default("Asia/Baku")
-  dailyAiCallLimit   Int      @default(60)
+  id                            Int        @id @default(1)
+  newWordsPerDay                Int        @default(6)
+  quizTimes                     String[]   @default(["11:00", "15:00", "19:00"])
+  timezone                      String     @default("Asia/Baku")
+  dailyAiCallLimit              Int        @default(60)
   /// word-suggest limit, counted in terms (not calls)
-  dailySuggestLimit  Int      @default(100)
+  dailySuggestLimit             Int        @default(100)
   /// language code of the optional translation field
-  nativeLanguage     String   @default("tr")
-  suggestTranslation Boolean  @default(true)
-  quietHoursStart    String?  @default("22:00")
-  quietHoursEnd      String?  @default("08:00")
-  updatedAt          DateTime @updatedAt
+  nativeLanguage                String     @default("tr")
+  suggestTranslation            Boolean    @default(true)
+  quietHoursStart               String?    @default("22:00")
+  quietHoursEnd                 String?    @default("08:00")
+  /// correct answers each new word needs in the introduction-day recall round
+  introRecallTarget             Int        @default(2)
+  leechThreshold                Int        @default(4)
+  queueOrder                    QueueOrder @default(FIFO)
+  /// mini-reading passages per day ("New text" included)
+  dailyReadingLimit             Int        @default(3)
+  /// internal: "Not now" on the new-words-per-day suggestion
+  newWordSuggestionSnoozedUntil DateTime?
+  updatedAt                     DateTime   @updatedAt
 }
 
 /// One row per AI API call, retries included. Daily limits and the usage card read this.
@@ -269,4 +333,39 @@ model DictionaryEntry {
   payload   Json?
   notFound  Boolean  @default(false)
   fetchedAt DateTime @default(now())
+}
+
+/// A word met outside reviews. Never changes FSRS.
+model Encounter {
+  id               String          @id @default(cuid())
+  word             Word            @relation(fields: [wordId], references: [id], onDelete: Cascade)
+  wordId           String
+  kind             EncounterKind
+  sourceTitle      String?
+  contextSentence  String?
+  /// READING only. Unique with wordId so "Done" can be sent twice; WILD rows (null) are
+  /// unaffected because PostgreSQL treats NULLs as distinct in unique indexes.
+  readingPassage   ReadingPassage? @relation(fields: [readingPassageId], references: [id], onDelete: SetNull)
+  readingPassageId String?
+  createdAt        DateTime        @default(now())
+
+  @@unique([wordId, readingPassageId])
+  @@index([wordId, createdAt])
+}
+
+/// A generated daily mini reading. The latest one of a day is "today's reading".
+model ReadingPassage {
+  id          String    @id @default(cuid())
+  /// local day (Settings.timezone)
+  day         DateTime  @db.Date
+  topic       String
+  wordIds     String[]
+  /// ReadingPayload JSON (title, paragraphs, targets, questions)
+  payload     Json
+  createdAt   DateTime  @default(now())
+  completedAt DateTime?
+
+  encounters Encounter[]
+
+  @@index([day, createdAt])
 }

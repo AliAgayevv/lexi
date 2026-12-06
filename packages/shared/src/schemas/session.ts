@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { RATINGS, REVIEW_FORMATS, SESSION_STEPS } from '../enums.js';
+import { ENTRY_TYPES, RATINGS, REVIEW_FORMATS, SESSION_STEPS, SOURCE_TYPES } from '../enums.js';
 import { IsoDateTimeSchema } from './common.js';
 
 /** The parts of a word the study screens show. */
@@ -14,6 +14,18 @@ export const WordCardSchema = z.object({
   translation: z.string().nullable(),
   phonetic: z.string().nullable(),
   audioUrl: z.string().nullable(),
+  entryType: z.enum(ENTRY_TYPES),
+  /** IDIOM only. */
+  origin: z.string().nullable(),
+  collocations: z.array(z.string()),
+  /** May quote the native language: only after the answer, like `translation`. */
+  collocationNote: z.string().nullable(),
+  sourceType: z.enum(SOURCE_TYPES).nullable(),
+  sourceTitle: z.string().nullable(),
+  /** Contains the word: only after the answer. */
+  contextSentence: z.string().nullable(),
+  /** Set only while the word is a leech; only after the answer. */
+  mnemonic: z.string().nullable(),
 });
 export type WordCard = z.infer<typeof WordCardSchema>;
 
