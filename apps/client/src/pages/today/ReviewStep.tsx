@@ -8,6 +8,7 @@ import {
   type TodayProgress,
 } from '@lexi/shared';
 import { errorMessage } from '../../api/http';
+import { CardBackCollocations, CardBackNotes, hasCardBackExtras } from '../../components/CardBack';
 import { useSubmitReview } from '../../api/queries';
 import {
   Button,
@@ -110,9 +111,11 @@ export function RecognitionCard({ card, busy, onRate, error }: CardProps) {
         {revealed && (
           <RevealSection>
             <Definition translation={word.translation}>{word.definition}</Definition>
+            <CardBackCollocations word={word} />
             {word.examples.map((example) => (
               <ExampleBox key={example} sentence={example} term={word.term} />
             ))}
+            <CardBackNotes word={word} />
           </RevealSection>
         )}
       </StudyCard>
@@ -235,6 +238,13 @@ export function TypeAnswerCard({ card, busy, onRate, error }: CardProps) {
             )}
             {word.partOfSpeech && <PartOfSpeech>{word.partOfSpeech}</PartOfSpeech>}
           </>
+        )}
+        {/* The back of the card: only once the answer was checked. */}
+        {check && hasCardBackExtras(word) && (
+          <RevealSection>
+            <CardBackCollocations word={word} />
+            <CardBackNotes word={word} />
+          </RevealSection>
         )}
       </StudyCard>
 

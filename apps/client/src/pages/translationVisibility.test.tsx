@@ -10,6 +10,7 @@ import { Quiz } from './Quiz';
 import { RecognitionCard, TypeAnswerCard } from './today/ReviewStep';
 
 const TR = 'isteksiz, gönülsüz';
+const NOTE = 'reluctant to do — not “reluctant for doing”';
 const word: WordCard = {
   id: 'w1',
   term: 'reluctant',
@@ -22,13 +23,21 @@ const word: WordCard = {
   audioUrl: null,
   entryType: 'WORD',
   origin: null,
-  collocations: [],
-  collocationNote: null,
-  sourceType: null,
-  sourceTitle: null,
-  contextSentence: null,
+  collocations: ['reluctant to admit'],
+  sourceType: 'BOOK',
+  sourceTitle: 'Dune',
+  contextSentence: 'He was reluctant to leave the planet.',
+  collocationNote: NOTE,
   mnemonic: null,
 };
+/** Back-of-card details that must stay hidden until the answer is shown. */
+const hiddenBits = () => [
+  screen.queryByText(TR),
+  screen.queryByText('— Dune'),
+  screen.queryByText(NOTE),
+];
+const expectHidden = () => expect(hiddenBits()).toEqual([null, null, null]);
+const expectShown = () => expect(hiddenBits().every((el) => el !== null)).toBe(true);
 const card = (over: Partial<ReviewCard>): ReviewCard => ({
   word,
   format: 'RECOGNITION',
@@ -53,13 +62,13 @@ const cardProps = { busy: false, onRate: vi.fn(), error: null };
 
 afterEach(cleanup);
 
-describe('the native-language meaning stays hidden until the answer is shown', () => {
+describe('meaning, context and the L1 note stay hidden until the answer is shown', () => {
   it('Review (recognition): only after "Show answer"', () => {
     render(wrap(<RecognitionCard card={card({})} {...cardProps} />));
-    expect(screen.queryByText(TR)).toBeNull();
+    expectHidden();
     expect(screen.getByText('/rɪˈlʌktənt/')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Show answer' }));
-    expect(screen.getByText(TR)).toBeTruthy();
+    expectShown();
   });
 
   it('Cloze: only after checking the answer', () => {
@@ -72,19 +81,19 @@ describe('the native-language meaning stays hidden until the answer is shown', (
       },
     });
     render(wrap(<TypeAnswerCard card={cloze} {...cardProps} />));
-    expect(screen.queryByText(TR)).toBeNull();
+    expectHidden();
     fireEvent.change(screen.getByLabelText('Your answer'), { target: { value: 'reluctant' } });
     fireEvent.click(screen.getByRole('button', { name: 'Check' }));
-    expect(screen.getByText(TR)).toBeTruthy();
+    expectShown();
   });
 
   it('Production: the definition is the prompt, the meaning only after checking', () => {
     render(wrap(<TypeAnswerCard card={card({ format: 'PRODUCTION' })} {...cardProps} />));
     expect(screen.getByText('unwilling and hesitant')).toBeTruthy();
-    expect(screen.queryByText(TR)).toBeNull();
+    expectHidden();
     fireEvent.change(screen.getByLabelText('Your answer'), { target: { value: 'nope' } });
     fireEvent.click(screen.getByRole('button', { name: 'Check' }));
-    expect(screen.getByText(TR)).toBeTruthy();
+    expectShown();
   });
 
   it('Quiz: only after "Show answer"', () => {
@@ -97,8 +106,8 @@ describe('the native-language meaning stays hidden until the answer is shown', (
       ),
     );
     expect(screen.getByText('reluctant')).toBeTruthy();
-    expect(screen.queryByText(TR)).toBeNull();
+    expectHidden();
     fireEvent.click(screen.getByRole('button', { name: 'Show answer' }));
-    expect(screen.getByText(TR)).toBeTruthy();
+    expectShown();
   });
 });

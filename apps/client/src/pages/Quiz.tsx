@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import type { Rating } from '@lexi/shared';
 import { errorMessage } from '../api/http';
+import { CardBackCollocations, CardBackNotes } from '../components/CardBack';
 import { useQuizWord, useSubmitReview } from '../api/queries';
 import {
   Button,
@@ -75,9 +76,11 @@ export function Quiz() {
           {revealed && (
             <RevealSection>
               <Definition translation={word.translation}>{word.definition}</Definition>
+              <CardBackCollocations word={word} />
               {word.examples.slice(0, 1).map((example) => (
                 <ExampleBox key={example} sentence={example} term={word.term} />
               ))}
+              <CardBackNotes word={word} />
             </RevealSection>
           )}
         </StudyCard>
