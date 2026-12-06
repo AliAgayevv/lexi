@@ -58,11 +58,15 @@ export function PracticePage() {
   return <PracticeRounds key={words.map((w) => w.id).join()} words={words} />;
 }
 
-function PracticeRounds({ words }: { words: WordCard[] }) {
+/** A "Not yet" word comes back at most this many times per round. */
+export const PRACTICE_MAX_RETRIES = 1;
+
+export function PracticeRounds({ words }: { words: WordCard[] }) {
   const [round, setRound] = useState(1);
   const [queue, setQueue] = useState(() => shuffle(words.map((w) => w.id)));
   const [knewFirstTry, setKnewFirstTry] = useState(0);
-  const [missed, setMissed] = useState<ReadonlySet<string>>(new Set());
+  const [missed, setMissed] = useState<ReadonlyMap<string, number>>(new Map());
+  const [known, setKnown] = useState<ReadonlySet<string>>(new Set());
   const [answers, setAnswers] = useState(0);
 
   const byId = new Map(words.map((w) => [w.id, w]));
@@ -74,7 +78,8 @@ function PracticeRounds({ words }: { words: WordCard[] }) {
     setRound((r) => r + 1);
     setQueue(shuffle(words.map((w) => w.id)));
     setKnewFirstTry(0);
-    setMissed(new Set());
+    setMissed(new Map());
+    setKnown(new Set());
     setAnswers(0);
   };
   useHotkeys({ Enter: restart }, !current);
@@ -88,6 +93,7 @@ function PracticeRounds({ words }: { words: WordCard[] }) {
   );
 
   if (!current) {
+    const notYet = words.filter((w) => missed.has(w.id) && !known.has(w.id));
     return (
       <>
         {header}
@@ -96,6 +102,12 @@ function PracticeRounds({ words }: { words: WordCard[] }) {
             <Definition>
               {knewFirstTry} of {plural(total, 'word')} on the first try.
             </Definition>
+            {notYet.length > 0 && (
+              <p className="m-0 text-[15px] text-text-2">
+                <span className="font-semibold">Not yet:</span>{' '}
+                {notYet.map((w) => w.term).join(', ')}
+              </p>
+            )}
             <p className="m-0 text-sm text-muted">
               Practice doesn't change your schedule, so repeat it as often as you like.
             </p>
@@ -116,11 +128,15 @@ function PracticeRounds({ words }: { words: WordCard[] }) {
     const rest = queue.slice(1);
     if (knewIt) {
       if (!missed.has(current.id)) setKnewFirstTry((n) => n + 1);
+      setKnown((k) => new Set(k).add(current.id));
       setQueue(rest);
     } else {
-      // "Not yet" puts the word back at the end of this round.
-      setMissed((m) => new Set(m).add(current.id));
-      setQueue([...rest, current.id]);
+      // "Not yet" brings the word back once at the end of this round, and only with other
+      // words in between: never the same card again right away, and the round always ends.
+      const misses = (missed.get(current.id) ?? 0) + 1;
+      setMissed((m) => new Map(m).set(current.id, misses));
+      const comesBack = misses <= PRACTICE_MAX_RETRIES && rest.length > 0;
+      setQueue(comesBack ? [...rest, current.id] : rest);
     }
     setAnswers((n) => n + 1);
   };
