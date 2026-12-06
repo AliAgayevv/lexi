@@ -16,6 +16,7 @@ import { quizRouter } from './routes/quiz.js';
 import { reviewsRouter } from './routes/reviews.js';
 import { sessionRouter } from './routes/session.js';
 import { settingsRouter } from './routes/settings.js';
+import { statsRouter } from './routes/stats.js';
 import { usageRouter } from './routes/usage.js';
 import { wordsRouter } from './routes/words.js';
 
@@ -66,6 +67,7 @@ export function createApp(): Express {
   app.use('/api/quiz', quizRouter);
   app.use('/api/settings', settingsRouter);
   app.use('/api/usage', usageRouter);
+  app.use('/api/stats', statsRouter);
   app.use('/api', apiNotFound);
 
   if (env.serveClient) {

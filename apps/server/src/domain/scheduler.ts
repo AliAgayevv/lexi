@@ -30,6 +30,12 @@ export function createScheduler() {
   return DefaultScheduler({ version: 'FSRS-6', enableShortTerm: false, enableFuzz: true });
 }
 
+/** The scheduler's desired retention (read-only; the parameters are never changed). */
+export function desiredRetention(scheduler: FsrsScheduler): number {
+  const values = Object.values(scheduler.config.desiredRetention as Record<string, number>);
+  return values[0] ?? 0.9;
+}
+
 const TO_FSRS_RATING = {
   AGAIN: FsrsRating.Again,
   HARD: FsrsRating.Hard,

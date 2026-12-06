@@ -18,3 +18,6 @@ export * from './domain/frequency.js';
 export * from './domain/introRecall.js';
 export * from './domain/leech.js';
 export * from './schemas/mnemonic.js';
+export * from './domain/retention.js';
+export * from './domain/newWordSuggestion.js';
+export * from './schemas/stats.js';

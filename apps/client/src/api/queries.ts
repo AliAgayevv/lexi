@@ -7,6 +7,7 @@ import {
   MnemonicSuggestResponseSchema,
   PracticeResponseSchema,
   QuizResponseSchema,
+  RetentionResponseSchema,
   ReviewResponseSchema,
   SentenceFeedbackResponseSchema,
   SettingsResponseSchema,
@@ -18,6 +19,7 @@ import {
   type BulkCreateBody,
   type CreateWordBody,
   type IntroduceBody,
+  type NewWordSuggestionActionBody,
   type ReviewBody,
   type SentenceFeedbackBody,
   type TodayResponse,
@@ -39,6 +41,7 @@ export const keys = {
   quiz: (wordId: string) => ['quiz', wordId] as const,
   practice: ['practice'] as const,
   sourceTitles: ['words', 'source-titles'] as const,
+  retention: ['retention'] as const,
 };
 
 // --- auth ---------------------------------------------------------------
@@ -124,6 +127,28 @@ export function useIntroduce() {
     mutationFn: (body: IntroduceBody) =>
       api(TodayResponseSchema, '/api/session/introduce', { method: 'POST', body }),
     onSuccess: (today) => setToday(today),
+  });
+}
+
+/** "Apply" / "Not now" on the Done screen's new-words-per-day suggestion. */
+export function useNewWordSuggestionAction() {
+  const setToday = useSetToday();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: NewWordSuggestionActionBody) =>
+      api(TodayResponseSchema, '/api/session/new-word-suggestion', { method: 'POST', body }),
+    onSuccess: (today) => {
+      setToday(today);
+      void qc.invalidateQueries({ queryKey: keys.settings });
+    },
+  });
+}
+
+/** True retention over the last 30 days (Words page). */
+export function useRetention() {
+  return useQuery({
+    queryKey: keys.retention,
+    queryFn: () => api(RetentionResponseSchema, '/api/stats/retention'),
   });
 }
 

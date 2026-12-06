@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { ENTRY_TYPES, REVIEW_FORMATS, SESSION_STEPS, SOURCE_TYPES } from '../enums.js';
 import { IsoDateTimeSchema } from './common.js';
+import { NewWordSuggestionSchema } from './stats.js';
 
 /** The parts of a word the study screens show. */
 export const WordCardSchema = z.object({
@@ -98,6 +99,8 @@ export const TodayResponseSchema = z.object({
   progress: TodayProgressSchema,
   /** Shown when the backlog guard reduced today's new words. */
   backlogNotice: z.string().nullable(),
+  /** DONE only: a suggested change to new words per day (never applied automatically). */
+  newWordSuggestion: NewWordSuggestionSchema.nullable(),
   /** Correct answers each new word needs in the quick recall round (Settings). */
   introRecallTarget: z.number().int().min(1).max(4),
   /** Remaining review cards in order; the first is the current one. Empty unless step = REVIEWS. */

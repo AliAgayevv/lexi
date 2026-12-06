@@ -5,6 +5,7 @@ import { FREQUENCY_HINT, frequencyBand, type WordDto, type WordStatus } from '@l
 import { errorMessage } from '../api/http';
 import { useDeleteWord, useRequeueWord, useUsage, useWords } from '../api/queries';
 import { DictionaryAttribution } from '../components/DictionaryAttribution';
+import { RetentionCard } from '../components/RetentionCard';
 import {
   Definition,
   Phonetic,
@@ -44,6 +45,8 @@ export function WordList() {
         title="Words"
         meta={counts ? `${counts.queued + counts.learning + counts.learned} total` : undefined}
       />
+
+      <RetentionCard />
 
       <div className="relative">
         <label htmlFor={searchId} className="sr-only">

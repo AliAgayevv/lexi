@@ -2,7 +2,7 @@ import { Bell, SlidersHorizontal } from 'lucide-react';
 import { Link } from 'react-router';
 import type { SessionStep, TodayResponse } from '@lexi/shared';
 import { errorMessage } from '../../api/http';
-import { useSettings, useToday } from '../../api/queries';
+import { useNewWordSuggestionAction, useSettings, useToday } from '../../api/queries';
 import {
   Button,
   ButtonLink,
@@ -11,6 +11,7 @@ import {
   Loading,
   PageTitle,
   ProgressBar,
+  SmallButton,
   StepperItem,
   type StepState,
 } from '../../components/ui';
@@ -146,6 +147,7 @@ function DoneCard({ data }: { data: TodayResponse }) {
           Practice today's words
         </ButtonLink>
       )}
+      {data.newWordSuggestion && <NewWordsSuggestion suggestion={data.newWordSuggestion} />}
       {data.queueSize < 6 && (
         <p className="m-0 text-sm text-text-2">
           Only {plural(data.queueSize, 'word')} left in your queue.{' '}
@@ -155,6 +157,32 @@ function DoneCard({ data }: { data: TodayResponse }) {
         </p>
       )}
     </section>
+  );
+}
+
+/** Suggested change to new words per day: never applied without "Apply". */
+function NewWordsSuggestion({
+  suggestion,
+}: {
+  suggestion: NonNullable<TodayResponse['newWordSuggestion']>;
+}) {
+  const act = useNewWordSuggestionAction();
+  return (
+    <div className="mt-2 flex flex-col gap-3 rounded-xl bg-bg px-4 py-3.5 text-left">
+      <p className="m-0 text-sm leading-normal text-text-2">{suggestion.message}</p>
+      <div className="flex gap-2">
+        <SmallButton
+          disabled={act.isPending}
+          onClick={() => act.mutate({ action: 'APPLY', newWordsPerDay: suggestion.to })}
+        >
+          Apply
+        </SmallButton>
+        <SmallButton disabled={act.isPending} onClick={() => act.mutate({ action: 'SNOOZE' })}>
+          Not now
+        </SmallButton>
+      </div>
+      {act.isError && <p className="m-0 text-sm text-again">{errorMessage(act.error)}</p>}
+    </div>
   );
 }
 

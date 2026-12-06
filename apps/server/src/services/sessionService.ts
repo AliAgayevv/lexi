@@ -27,6 +27,7 @@ import { orderQueue, pickNewWords } from '../domain/newWords.js';
 import { createScheduler, previewRatings, type FsrsScheduler } from '../domain/scheduler.js';
 import { buildReviewQueue, deriveSessionStep } from '../domain/reviewQueue.js';
 import { getSettings } from './settingsService.js';
+import { newWordSuggestion } from './statsService.js';
 import { toWordCard } from './wordService.js';
 
 const schedulerPromise = createScheduler();
@@ -248,6 +249,7 @@ export async function getToday(now = new Date()): Promise<TodayResponse> {
       newLeft,
     },
     backlogNotice: session.backlogReason,
+    newWordSuggestion: effectiveStep === 'DONE' ? await newWordSuggestion(now) : null,
     introRecallTarget: (await getSettings()).introRecallTarget,
     reviews,
     sentenceWords:
