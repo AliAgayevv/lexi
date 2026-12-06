@@ -17,7 +17,8 @@
     "db:seed": "prisma db seed --",
     "db:studio": "prisma studio",
     "vapid": "tsx scripts/generate-vapid.ts",
-    "backfill:dictionary": "tsx scripts/backfill-dictionary.ts"
+    "backfill:dictionary": "tsx scripts/backfill-dictionary.ts",
+    "backfill:frequency": "tsx scripts/backfill-frequency.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.16.0",

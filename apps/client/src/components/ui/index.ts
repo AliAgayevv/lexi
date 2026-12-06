@@ -28,3 +28,4 @@ export {
 } from './StudyCard';
 export { TabBar } from './TabBar';
 export { TranslationRow, languageName } from './TranslationRow';
+export { FrequencyPill } from './FrequencyPill';

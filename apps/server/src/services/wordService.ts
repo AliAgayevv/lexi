@@ -12,6 +12,7 @@ import {
   type WordListQuery,
   type WordStatus,
 } from '@lexi/shared';
+import { frequencyRankOf } from '@lexi/shared/frequency';
 import { conflict, notFound } from '../lib/errors.js';
 import { prisma, type Prisma, type Word } from '../lib/prisma.js';
 import { emptyCard } from '../domain/scheduler.js';
@@ -94,6 +95,7 @@ function wordData(input: WordInputParsed) {
     audioUrl: input.audioUrl,
     definitionSource: input.definitionSource ?? 'MANUAL',
     entryType: input.entryType ?? 'WORD',
+    frequencyRank: frequencyRankOf(input.term, input.entryType ?? 'WORD'),
     origin: input.origin,
     collocations: input.collocations ?? [],
     l1Mismatch: input.l1Mismatch ?? false,
@@ -223,8 +225,14 @@ export async function updateWord(
   id: string,
   patch: Partial<WordInputParsed>,
 ): Promise<WordWithCount> {
-  await getWord(id);
+  const current = await getWord(id);
   const data: Prisma.WordUpdateInput = {};
+  if (patch.term !== undefined || patch.entryType !== undefined) {
+    data.frequencyRank = frequencyRankOf(
+      patch.term ?? current.term,
+      patch.entryType ?? current.entryType,
+    );
+  }
   if (patch.term !== undefined) {
     data.term = patch.term;
     data.termNormalized = normalizeTerm(patch.term);

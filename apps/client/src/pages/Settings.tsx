@@ -16,6 +16,7 @@ import {
   languageName,
 } from '../components/ui';
 import { DictionaryAttribution } from '../components/DictionaryAttribution';
+import { FrequencyAttribution } from '../components/FrequencyAttribution';
 import { disablePush, enablePush, getPushState, type PushState } from '../lib/push';
 
 export function Settings() {
@@ -37,7 +38,10 @@ export function Settings() {
               aiConfigured={settings.data.aiConfigured}
             />
             <PushSection vapidPublicKey={settings.data.vapidPublicKey} />
-            {settings.data.dictionaryProvider && <DictionaryAttribution />}
+            <div className="flex flex-col gap-2">
+              {settings.data.dictionaryProvider && <DictionaryAttribution />}
+              <FrequencyAttribution />
+            </div>
             <AccountSection />
           </>
         )}

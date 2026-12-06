@@ -13,3 +13,5 @@ export * from './schemas/quiz.js';
 export * from './schemas/settings.js';
 export * from './schemas/usage.js';
 export * from './schemas/suggest.js';
+export * from './domain/entryText.js';
+export * from './domain/frequency.js';

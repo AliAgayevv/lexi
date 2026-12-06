@@ -1,6 +1,7 @@
 import { LoaderCircle, Sparkles, X } from 'lucide-react';
 import { useId, useState, type FormEvent, type ReactNode } from 'react';
 import {
+  FREQUENCY_HINT,
   TRANSLATION_MAX,
   WordInputSchema,
   type DefinitionSource,
@@ -10,6 +11,7 @@ import {
 } from '@lexi/shared';
 import { errorMessage } from '../api/http';
 import { suggestWords, useSettings } from '../api/queries';
+import { useFrequencyBand } from '../hooks/useFrequencyBand';
 import { useNativeLanguage } from '../hooks/useNativeLanguage';
 import { SimilarPrompt } from './SimilarPrompt';
 import { SourceTag } from './SourceTag';
@@ -18,6 +20,7 @@ import {
   FeedbackBanner,
   Field,
   FieldLabel,
+  FrequencyPill,
   IconButton,
   Select,
   TextArea,
@@ -117,6 +120,7 @@ export function WordForm({
   const lang = useNativeLanguage();
   const settings = useSettings();
   const canSuggest = suggest !== undefined && settings.data?.aiConfigured === true;
+  const band = useFrequencyBand(values.term);
 
   const set = <K extends keyof WordFormValues>(key: K, value: WordFormValues[K]) =>
     setValues((v) => ({ ...v, [key]: value }));
@@ -293,6 +297,12 @@ export function WordForm({
           </div>
         )}
       </Field>
+      {band && (
+        <p className="-mt-2 mb-0 flex items-center gap-2 text-[13px] text-muted">
+          <FrequencyPill band={band} />
+          {FREQUENCY_HINT}
+        </p>
+      )}
       {duplicateTerm && (
         <FeedbackBanner
           tone="hard"

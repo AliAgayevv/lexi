@@ -13,7 +13,7 @@ import { applyBacklogGuard } from '../domain/backlog.js';
 import { buildCloze } from '../domain/cloze.js';
 import { dayToDb, localDay, startOfLocalDay, startOfNextLocalDay } from '../domain/dates.js';
 import { chooseFormat } from '../domain/format.js';
-import { pickNewWords } from '../domain/newWords.js';
+import { orderQueue, pickNewWords } from '../domain/newWords.js';
 import { createScheduler, previewRatings, type FsrsScheduler } from '../domain/scheduler.js';
 import { buildReviewQueue, deriveSessionStep } from '../domain/reviewQueue.js';
 import { getSettings } from './settingsService.js';
@@ -168,12 +168,14 @@ export async function getToday(now = new Date()): Promise<TodayResponse> {
   const readyForNew = queue.length === 0 && sentencePending.length === 0;
   const needsPick = session.newPickedAt === null || (newDone === 0 && pickedWords.length === 0);
   if (readyForNew && needsPick && session.newWordsCap > 0) {
+    const { queueOrder } = await getSettings();
+    // FREQUENCY order needs the whole queue; FIFO only looks a little past the cap.
     const candidates = await prisma.word.findMany({
       where: { status: 'QUEUED' },
       orderBy: { queuedAt: 'asc' },
-      take: session.newWordsCap * QUEUE_LOOKAHEAD_FACTOR,
+      ...(queueOrder === 'FIFO' ? { take: session.newWordsCap * QUEUE_LOOKAHEAD_FACTOR } : {}),
     });
-    pickedWords = pickNewWords(candidates, session.newWordsCap);
+    pickedWords = pickNewWords(orderQueue(candidates, queueOrder, now), session.newWordsCap);
     session = await prisma.dailySession.update({
       where: { id: session.id },
       data: { newWordIds: pickedWords.map((w) => w.id), newPickedAt: now },

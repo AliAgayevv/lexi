@@ -9,6 +9,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./frequency": {
+      "types": "./dist/frequency/index.d.ts",
+      "default": "./dist/frequency/index.js"
     }
   },
   "scripts": {
@@ -17,6 +21,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
+    "compromise": "14.21.0",
     "zod": "4.6.7"
   }
 }

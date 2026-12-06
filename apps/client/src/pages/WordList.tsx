@@ -1,7 +1,7 @@
 import { Search } from 'lucide-react';
 import { useDeferredValue, useId, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
-import type { WordDto, WordStatus } from '@lexi/shared';
+import { FREQUENCY_HINT, frequencyBand, type WordDto, type WordStatus } from '@lexi/shared';
 import { errorMessage } from '../api/http';
 import { useDeleteWord, useRequeueWord, useUsage, useWords } from '../api/queries';
 import { DictionaryAttribution } from '../components/DictionaryAttribution';
@@ -11,6 +11,7 @@ import {
   ExampleBox,
   FeedbackBanner,
   FilterChip,
+  FrequencyPill,
   Loading,
   PageHeader,
   SmallButton,
@@ -117,6 +118,7 @@ function WordRow({ word, first }: { word: WordDto; first: boolean }) {
   const requeue = useRequeueWord();
   const navigate = useNavigate();
   const detailsId = useId();
+  const band = frequencyBand(word.frequencyRank, word.entryType);
 
   return (
     <li className={cx(!first && 'border-t border-border')}>
@@ -128,7 +130,10 @@ function WordRow({ word, first }: { word: WordDto; first: boolean }) {
         className="flex min-h-[63px] w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-bg/60"
       >
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="text-base font-semibold">{word.term}</span>
+          <span className="flex min-w-0 items-center gap-2">
+            <span className="truncate text-base font-semibold">{word.term}</span>
+            {band && <FrequencyPill band={band} />}
+          </span>
           {/* Expanded rows show the full definition below instead. */}
           {!open && <span className="truncate text-[13px] text-muted">{word.definition}</span>}
         </div>
@@ -150,6 +155,7 @@ function WordRow({ word, first }: { word: WordDto; first: boolean }) {
             <ExampleBox key={e} sentence={e} term={word.term} />
           ))}
           {word.definitionSource === 'DICTIONARY_AI' && <DictionaryAttribution />}
+          {band && <p className="m-0 text-[13px] text-muted">{FREQUENCY_HINT}</p>}
           {(word.confusableGroup || word.lapses > 0) && (
             <p className="m-0 text-[13px] text-muted">
               {word.confusableGroup && `Similar-word group: ${word.confusableGroup}`}

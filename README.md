@@ -186,6 +186,25 @@ synthesis. Example sentences always use speech synthesis. Definitions and audio 
 dictionary come from Wiktionary via the Free Dictionary API (credited in Settings and on
 words whose definition came from it).
 
+## Frequency band
+
+Every word gets an approximate frequency band — **Top 3k** (rank ≤ 3,000), **3–5k**,
+**5–9k** or **Rare** (> 9,000 or not in the list) — from a local list; no request and no AI.
+
+- Data: `packages/shared/src/frequency/en-subtitles-20k.json`, the 20,000 most frequent word
+  forms of [FrequencyWords](https://github.com/hermitdave/FrequencyWords) by Hermit Dave,
+  built from OpenSubtitles 2018 (film and series subtitles). Licence:
+  [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/); the derived JSON is under
+  the same licence (see `LICENSE.md` next to it). Credited in Settings.
+- Lookup: `rank = min(rank(surface form), rank(lemma))`, lemmas from
+  [compromise](https://github.com/spencermountain/compromise) (MIT) — "ropes" → "rope",
+  "running" → "run". Collocations use their rarest content word; idioms have no band.
+- The client loads the list as a separate chunk, only in the Add / Edit form.
+- `queueOrder = FREQUENCY` (Settings) introduces the most common words first. Words queued
+  for more than 30 days still come first (oldest first), and unranked words sort inside the
+  Rare band (oldest first), never after it. The similar-word rule still applies.
+- `npm run backfill:frequency [-- --dry]` fills `frequencyRank` for existing words.
+
 ## Meaning in your language
 
 A word can have a short meaning in your language (`translation`, at most 60 characters,
@@ -265,6 +284,7 @@ cached for a year. A new deploy is picked up by the service worker on the next l
 | `npm run db:studio -w @lexi/server`           | Prisma Studio                                       |
 | `npm run vapid`                               | New VAPID key pair                                  |
 | `npm run backfill:dictionary [-- --dry]`      | Fill missing IPA/audio of existing words            |
+| `npm run backfill:frequency [-- --dry]`       | Fill the frequency rank of existing words           |
 | `node apps/client/scripts/generate-icons.mjs` | Regenerate PWA icons (no dependencies)              |
 | `npm run screenshots -w @lexi/client`         | Playwright: 390×844 shots of every screen           |
 
