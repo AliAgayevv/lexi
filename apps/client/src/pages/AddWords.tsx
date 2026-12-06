@@ -26,6 +26,7 @@ import {
   useSettings,
   useWords,
 } from '../api/queries';
+import { MetAgain } from '../components/MetAgain';
 import { SourceTag } from '../components/SourceTag';
 import { WordForm, type GroupLink } from '../components/WordForm';
 import {
@@ -133,6 +134,15 @@ function SingleWord() {
             <Checkbox checked={allowDuplicate} onChange={setAllowDuplicate}>
               Add it anyway
             </Checkbox>
+            {duplicates[0] && (
+              <div className="mt-2">
+                <MetAgain
+                  key={duplicates[0].id}
+                  wordId={duplicates[0].id}
+                  term={duplicates[0].term}
+                />
+              </div>
+            )}
           </FeedbackBanner>
         )}
       </WordForm>

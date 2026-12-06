@@ -21,3 +21,4 @@ export * from './schemas/mnemonic.js';
 export * from './domain/retention.js';
 export * from './domain/newWordSuggestion.js';
 export * from './schemas/stats.js';
+export * from './schemas/encounters.js';

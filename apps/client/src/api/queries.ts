@@ -3,6 +3,7 @@ import {
   BulkCreateResponseSchema,
   BulkDuplicateCheckResponseSchema,
   DuplicateCheckResponseSchema,
+  EncountersResponseSchema,
   MeResponseSchema,
   MnemonicSuggestResponseSchema,
   PracticeResponseSchema,
@@ -17,6 +18,7 @@ import {
   WordListResponseSchema,
   WordResponseSchema,
   type BulkCreateBody,
+  type CreateEncounterBody,
   type CreateWordBody,
   type IntroduceBody,
   type NewWordSuggestionActionBody,
@@ -42,6 +44,7 @@ export const keys = {
   practice: ['practice'] as const,
   sourceTitles: ['words', 'source-titles'] as const,
   retention: ['retention'] as const,
+  encounters: (wordId: string) => ['encounters', wordId] as const,
 };
 
 // --- auth ---------------------------------------------------------------
@@ -205,6 +208,31 @@ export function suggestWords(terms: string[]) {
   return api(WordSuggestResponseSchema, '/api/ai/word-suggest', {
     method: 'POST',
     body: { terms },
+  });
+}
+
+export function useEncounters(wordId: string, enabled = true) {
+  return useQuery({
+    queryKey: keys.encounters(wordId),
+    queryFn: () =>
+      api(EncountersResponseSchema, `/api/words/${encodeURIComponent(wordId)}/encounters`),
+    enabled,
+  });
+}
+
+/** "I met it again": logs a WILD encounter (never touches the schedule). */
+export function useLogEncounter(wordId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: CreateEncounterBody) =>
+      api(EncountersResponseSchema, `/api/words/${encodeURIComponent(wordId)}/encounters`, {
+        method: 'POST',
+        body,
+      }),
+    onSuccess: (res) => {
+      qc.setQueryData(keys.encounters(wordId), res);
+      void qc.invalidateQueries({ queryKey: keys.allWords });
+    },
   });
 }
 

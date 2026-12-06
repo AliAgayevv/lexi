@@ -2,6 +2,7 @@ import { Router } from 'express';
 import {
   BulkCreateBodySchema,
   BulkDuplicateCheckBodySchema,
+  CreateEncounterBodySchema,
   CreateWordBodySchema,
   DuplicateCheckQuerySchema,
   IdParamSchema,
@@ -11,6 +12,7 @@ import {
   type WordResponse,
 } from '@lexi/shared';
 import { parse } from '../lib/validate.js';
+import { listEncounters, logWildEncounter } from '../services/encounterService.js';
 import * as words from '../services/wordService.js';
 
 export const wordsRouter = Router();
@@ -62,6 +64,16 @@ wordsRouter.patch('/:id', async (req, res) => {
   const patch = parse(UpdateWordBodySchema, req.body);
   const body: WordResponse = { word: words.toWordDto(await words.updateWord(id, patch)) };
   res.json(body);
+});
+
+wordsRouter.get('/:id/encounters', async (req, res) => {
+  const { id } = parse(IdParamSchema, req.params);
+  res.json(await listEncounters(id));
+});
+
+wordsRouter.post('/:id/encounters', async (req, res) => {
+  const { id } = parse(IdParamSchema, req.params);
+  res.status(201).json(await logWildEncounter(id, parse(CreateEncounterBodySchema, req.body)));
 });
 
 wordsRouter.post('/:id/leech/snooze', async (req, res) => {

@@ -7,7 +7,11 @@ export const prisma = new PrismaClient({
 });
 
 export { Prisma } from '../generated/prisma/client.js';
-export type { Word, Settings as SettingsRow } from '../generated/prisma/client.js';
+export type {
+  Encounter as EncounterRow,
+  Word,
+  Settings as SettingsRow,
+} from '../generated/prisma/client.js';
 
 /** True for a unique-constraint violation (Prisma error P2002). */
 export function isUniqueViolation(error: unknown): boolean {

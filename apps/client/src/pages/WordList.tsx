@@ -1,9 +1,25 @@
 import { Search } from 'lucide-react';
 import { useDeferredValue, useId, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { FREQUENCY_HINT, frequencyBand, type WordDto, type WordStatus } from '@lexi/shared';
+import {
+  ENTRY_TYPE_LABELS,
+  ENTRY_TYPES,
+  FREQUENCY_HINT,
+  frequencyBand,
+  type EntryType,
+  type WordDto,
+  type WordStatus,
+} from '@lexi/shared';
 import { errorMessage } from '../api/http';
-import { useDeleteWord, useRequeueWord, useUsage, useWords } from '../api/queries';
+import {
+  useDeleteWord,
+  useEncounters,
+  useRequeueWord,
+  useSourceTitles,
+  useUsage,
+  useWords,
+} from '../api/queries';
+import { MetAgain } from '../components/MetAgain';
 import { DictionaryAttribution } from '../components/DictionaryAttribution';
 import { RetentionCard } from '../components/RetentionCard';
 import {
@@ -16,6 +32,8 @@ import {
   Loading,
   MnemonicNote,
   PageHeader,
+  Select,
+  SourceQuote,
   SmallButton,
   Spacer,
   SpeakerButton,
@@ -34,9 +52,19 @@ const FILTERS: { label: string; status: WordStatus | undefined }[] = [
 export function WordList() {
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState<WordStatus | undefined>(undefined);
+  const [entryType, setEntryType] = useState<EntryType | ''>('');
+  const [sourceTitle, setSourceTitle] = useState('');
   const searchId = useId();
+  const typeId = useId();
+  const sourceId = useId();
   const q = useDeferredValue(search.trim());
-  const words = useWords({ ...(q ? { q } : {}), ...(status ? { status } : {}) });
+  const titles = useSourceTitles();
+  const words = useWords({
+    ...(q ? { q } : {}),
+    ...(status ? { status } : {}),
+    ...(entryType ? { entryType } : {}),
+    ...(sourceTitle ? { sourceTitle } : {}),
+  });
   const counts = words.data?.counts;
 
   return (
@@ -78,6 +106,44 @@ export function WordList() {
             {f.label}
           </FilterChip>
         ))}
+      </div>
+
+      <div className="grid grid-cols-2 gap-2">
+        <div>
+          <label htmlFor={typeId} className="sr-only">
+            Filter by type
+          </label>
+          <Select
+            id={typeId}
+            value={entryType}
+            onChange={(e) => setEntryType(e.target.value as EntryType | '')}
+          >
+            <option value="">All types</option>
+            {ENTRY_TYPES.map((t) => (
+              <option key={t} value={t}>
+                {ENTRY_TYPE_LABELS[t]}s
+              </option>
+            ))}
+          </Select>
+        </div>
+        <div>
+          <label htmlFor={sourceId} className="sr-only">
+            Filter by source
+          </label>
+          <Select
+            id={sourceId}
+            value={sourceTitle}
+            onChange={(e) => setSourceTitle(e.target.value)}
+            disabled={(titles.data?.all.length ?? 0) === 0 && sourceTitle === ''}
+          >
+            <option value="">All sources</option>
+            {(titles.data?.all ?? []).map((t) => (
+              <option key={t} value={t}>
+                {t}
+              </option>
+            ))}
+          </Select>
+        </div>
       </div>
 
       {words.isPending ? (
@@ -136,6 +202,11 @@ function WordRow({ word, first }: { word: WordDto; first: boolean }) {
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="flex min-w-0 items-center gap-2">
             <span className="truncate text-base font-semibold">{word.term}</span>
+            {word.entryType !== 'WORD' && (
+              <span className="shrink-0 text-xs font-medium text-muted">
+                {ENTRY_TYPE_LABELS[word.entryType]}
+              </span>
+            )}
             {band && <FrequencyPill band={band} />}
           </span>
           {/* Expanded rows show the full definition below instead. */}
@@ -159,6 +230,14 @@ function WordRow({ word, first }: { word: WordDto; first: boolean }) {
             <ExampleBox key={e} sentence={e} term={word.term} />
           ))}
           {word.mnemonic && <MnemonicNote text={word.mnemonic} />}
+          {word.contextSentence && (
+            <SourceQuote
+              sentence={word.contextSentence}
+              title={word.sourceTitle}
+              term={word.term}
+            />
+          )}
+          <Encounters word={word} />
           {word.definitionSource === 'DICTIONARY_AI' && <DictionaryAttribution />}
           {band && <p className="m-0 text-[13px] text-muted">{FREQUENCY_HINT}</p>}
           {(word.confusableGroup || word.lapses > 0) && (
@@ -199,6 +278,37 @@ function WordRow({ word, first }: { word: WordDto; first: boolean }) {
     </li>
   );
 }
+
+/** "Seen N× outside reviews", the latest encounters and "I met it again". */
+function Encounters({ word }: { word: WordDto }) {
+  const list = useEncounters(word.id, word.encounterCount > 0);
+  const count = list.data?.count ?? word.encounterCount;
+  return (
+    <div className="flex flex-col gap-2">
+      {count > 0 && (
+        <>
+          <p className="m-0 text-[13px] font-semibold text-text-2">Seen {count}× outside reviews</p>
+          <ul className="m-0 flex list-none flex-col gap-1 p-0">
+            {(list.data?.encounters ?? []).slice(0, 5).map((e) => (
+              <li key={e.id} className="text-[13px] leading-normal text-muted">
+                {e.kind === 'READING' ? 'Daily reading' : (e.sourceTitle ?? 'In the wild')}
+                {e.kind === 'READING' && e.sourceTitle ? ` · ${e.sourceTitle}` : ''} ·{' '}
+                {shortDate(e.createdAt)}
+                {e.contextSentence && (
+                  <span className="block text-text-2 italic">“{e.contextSentence}”</span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      <MetAgain wordId={word.id} term={word.term} />
+    </div>
+  );
+}
+
+const shortDate = (iso: string) =>
+  new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 
 /** "AI feedback · December — 38 checks · 34.6k tokens · Haiku 5.5 — ≈ $0.01". */
 function UsageCard() {
